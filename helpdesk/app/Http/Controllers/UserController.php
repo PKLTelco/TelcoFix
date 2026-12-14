@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Department;
+use App\Models\User;
+use Illuminate\Http\Request;
+
+class UserController extends Controller
+{
+    public function index()
+    {
+        return view('users.index', [
+            'staff' => User::whereIn('role', ['admin', 'agent'])->with('departments')->orderBy('name')->get(),
+            'clients' => User::where('role', 'client')->withCount('tickets')->orderBy('client_number')->get(),
+            'departments' => Department::orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:200', 'unique:users,email'],
+            'role' => ['required', 'in:admin,agent'],
+            'password' => ['required', 'string', 'min:8'],
+            'departments' => ['nullable', 'array'],
+            'departments.*' => ['exists:departments,id'],
+        ]);
+
+        $user = User::create(collect($data)->only(['name', 'email', 'role', 'password'])->all());
+        $user->departments()->sync($data['departments'] ?? []);
+
+        return back()->with('success', 'Staff member added.');
+    }
+
+    // Which departments an agent works in. New tickets in those departments go to them automatically.
+    public function updateDepartments(Request $request, User $user)
+    {
+        abort_unless($user->isStaff(), 404);
+        $request->validate([
+            'departments' => ['nullable', 'array'],
+            'departments.*' => ['exists:departments,id'],
+        ]);
+        $user->departments()->sync($request->input('departments', []));
+
+        return back()->with('success', "Departments saved for {$user->name}.");
+    }
+
+    public function destroy(Request $request, User $user)
+    {
+        if (! $user->isStaff()) {
+            return back()->withErrors(['delete' => 'Client accounts cannot be deleted here.']);
+        }
+        if ($user->id == $request->user()->id) {
+            return back()->withErrors(['delete' => 'You cannot delete your own account.']);
+        }
+        $user->delete(); // their assigned tickets become unassigned
+
+        return back()->with('success', 'Staff member removed.');
+    }
+}

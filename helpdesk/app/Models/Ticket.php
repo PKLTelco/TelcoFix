@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Ticket extends Model
+{
+    protected $fillable = ['subject', 'client_id', 'department_id', 'topic_id', 'sla_plan_id', 'status', 'assignee_id', 'due_at'];
+
+    protected function casts(): array
+    {
+        return ['due_at' => 'datetime'];
+    }
+
+    // Queues shown in the staff sidebar: key => label.
+    public const QUEUES = [
+        'open' => 'Open',
+        'mine' => 'My Tickets',
+        'overdue' => 'Overdue',
+        'answered' => 'Answered',
+        'closed' => 'Closed',
+    ];
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'client_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function topic(): BelongsTo
+    {
+        return $this->belongsTo(Topic::class);
+    }
+
+    public function slaPlan(): BelongsTo
+    {
+        return $this->belongsTo(SlaPlan::class);
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    public function entries(): HasMany
+    {
+        return $this->hasMany(Entry::class)->orderBy('id');
+    }
+
+    public function values(): HasMany
+    {
+        return $this->hasMany(TicketValue::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(Attachment::class);
+    }
+
+    public function isOverdue(): bool
+    {
+        return $this->status === 'open' && $this->due_at !== null && $this->due_at->isPast();
+    }
+
+    // Status shown to staff: "overdue" replaces "open" once the due time has passed.
+    public function displayStatus(): string
+    {
+        return $this->isOverdue() ? 'overdue' : $this->status;
+    }
+
+    // Start the SLA clock again (used when a ticket is reopened or the client replies).
+    public function resetDue(): void
+    {
+        $hours = $this->slaPlan?->grace_hours ?? config('helpdesk.sla_hours');
+        $this->due_at = now()->addHours($hours);
+    }
+
+    // Admins see everything. Agents see their departments' tickets and anything assigned to them.
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isAdmin()) {
+            return $query;
+        }
+        $ids = $user->departments()->pluck('departments.id')->all();
+
+        return $query->where(fn ($w) => $w->whereIn('department_id', $ids)->orWhere('assignee_id', $user->id));
+    }
+
+    public function scopeQueue(Builder $query, string $queue, User $user): Builder
+    {
+        return match ($queue) {
+            'mine' => $query->where('assignee_id', $user->id)->where('status', '!=', 'closed'),
+            'overdue' => $query->where('status', 'open')->where('due_at', '<', now()),
+            'answered' => $query->where('status', 'answered'),
+            'closed' => $query->where('status', 'closed'),
+            default => $query->where('status', 'open'),
+        };
+    }
+}
