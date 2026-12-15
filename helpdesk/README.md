@@ -2,10 +2,11 @@
 
 An osTicket-style ticketing system for Laravel 11 or 12.
 
-- **Clients** register, get a client ID (for example `CL-00012`), and must sign in to open tickets. They see all their tickets in a table and reply from there.
+- This is an **internal** system: there is no public sign-up. Admins and agents create client accounts on the **Clients** page. Each client gets a client ID (for example `CL-00012`), signs in, and must be signed in to open tickets. Clients see all their tickets in a table and reply from there.
 - **Agents** are assigned to departments. New tickets in a department are **assigned automatically** to the agent of that department with the fewest open tickets.
-- **Forms are configurable**: admins add text, long text, list (dropdown) and file-upload fields per help topic.
-- **SLA plans**: admins define plans (hours until due) and attach them to departments or help topics. Open tickets past their due time show as Overdue.
+- **Forms are configurable**: on the Forms page an admin picks a form from a list (one per help topic, plus "All help topics") and edits it on its own page. Fields can be text, long text, list (dropdown) or file upload.
+- **SLA plans**: admins define plans (hours until due) and attach them to departments or help topics. A plan can count every hour or **business hours only** (with a weekly schedule and holidays). Open tickets past their due time show as Overdue.
+- **Email notifications**: clients and staff are emailed about new tickets, replies, assignments and overdue tickets.
 - **Database**: MySQL, set up for XAMPP.
 
 This folder is an **overlay**: it contains only the files you add to a fresh Laravel project.
@@ -69,11 +70,11 @@ To use Apache instead of `php artisan serve`, open http://localhost/helpdesk/pub
 | Client | sari@example.com | client123 |
 | Client | rizky@example.com | client123 |
 
-Change the staff passwords from your name in the top bar. Set `HELPDESK_DEMO_DATA=false` in `.env` before seeding if you do not want the demo clients and tickets. To start over: `php artisan migrate:fresh --seed`.
+Change the staff passwords from your name in the top bar. To add more clients, sign in as an agent or admin and open **Clients**. Set `HELPDESK_DEMO_DATA=false` in `.env` before seeding if you do not want the demo clients and tickets. To start over: `php artisan migrate:fresh --seed`.
 
 ## How it works
 
-**Clients.** `/register` creates a client account and a client ID. Only signed-in clients can open tickets (My Tickets, New ticket). The My Tickets page is a table of that client's tickets with Open / Answered / Closed filters. Clients never see internal notes. A client reply reopens the ticket and restarts its SLA clock.
+**Clients.** Staff (admins and agents) create client accounts on the Clients page, set a temporary password, and can set a new password later. Each client gets a client ID. Only signed-in clients can open tickets (My Tickets, New ticket). Anyone not signed in is sent to the sign-in page. The My Tickets page is a table of that client's tickets with Open / Answered / Closed filters. Clients never see internal notes. A client reply reopens the ticket and restarts its SLA clock.
 
 **Automatic assignment.** On the Users page, tick the departments each agent works in. When a client opens a ticket, the help topic picks the department, and the ticket goes to the agent of that department with the fewest open or answered tickets. If the department has no agents, the ticket stays unassigned. Agents only see tickets of their departments (plus tickets assigned to them). Admins see everything and are not auto-assigned.
 
@@ -89,10 +90,15 @@ Change the staff passwords from your name in the top bar. Set `HELPDESK_DEMO_DAT
 | `app/Services/TicketService.php` | Creating a ticket: SLA plan, due time, auto-assignment, saving answers and files |
 | `app/Http/Controllers/ClientTicketController.php` | Client: My Tickets, new ticket, ticket page, replies |
 | `app/Http/Controllers/TicketController.php` | Staff: queues, ticket page, replies, assignment |
-| `app/Http/Controllers/UserController.php` | Admin: staff accounts, agent departments, client list |
+| `app/Http/Controllers/UserController.php` | Admin: staff accounts and agent departments |
+| `app/Http/Controllers/ClientController.php` | Staff: create client accounts, reset client passwords |
 | `app/Http/Controllers/SettingsController.php` | Admin: SLA plans, departments, help topics |
-| `app/Http/Controllers/FormFieldController.php` | Admin: form fields |
-| `app/Http/Controllers/LoginController.php` | Sign in, register, sign out |
+| `app/Http/Controllers/FormFieldController.php` | Admin: pick a form, edit its fields |
+| `app/Services/BusinessHours.php` | Adds working hours to a start time (skips nights, closed days, holidays) |
+| `app/Services/NotificationService.php` | Every email the system sends and who gets it |
+| `app/Mail/TicketNotification.php`, `resources/views/emails/ticket.blade.php` | The email layout |
+| `app/Console/Commands/*` | `helpdesk:notify-overdue` and `helpdesk:test-email` |
+| `app/Http/Controllers/LoginController.php` | Sign in and sign out |
 | `app/Models/*` | `Ticket`, `Entry`, `User`, `Department`, `Topic`, `SlaPlan`, `FormField`, `TicketValue`, `Attachment` |
 | `database/migrations/*` | Table definitions |
 | `database/seeders/DatabaseSeeder.php` | First-run users, departments, SLA plans, fields, demo tickets |
@@ -119,3 +125,89 @@ Change the staff passwords from your name in the top bar. Set `HELPDESK_DEMO_DAT
 - Use `APP_ENV=production` and `APP_DEBUG=false`, and serve over HTTPS.
 - Back up the `helpdesk` database and the `storage/app` folder (uploaded files).
 - Not included: email notifications, business-hours SLAs, and a knowledgebase backed by the database. These would be new modules.
+
+## Settings, departments, help topics and forms
+
+**Settings** has five tabs, so you only see what you are editing: **Departments**, **Help topics**, **Forms**, **SLA plans** and **Business hours**.
+
+**How a department connects to its forms.** A ticket takes this path:
+
+1. The client picks a **help topic** (for example "Printer problem").
+2. The topic belongs to one **department** (for example IT), so the ticket goes to IT and is auto-assigned to an agent ticked for IT on the Users page.
+3. The client's form is built from three layers, in this order: fields for **all help topics**, fields for the topic's **department** (shown on every help topic of IT), and the **topic's own** fields.
+
+So an IT department gets IT tickets by having at least one help topic, and you can give IT its own form either on the department (applies to all IT topics) or on a single topic. The Forms tab lists them all: "All help topics", then each department followed by its topics. Clicking one opens its edit page, and a dropdown there switches to another form. The Departments tab also shows each department's form and each topic's form with an "Edit form" link.
+
+To set up a new IT department:
+
+1. **Departments** tab: add `IT`.
+2. **Help topics** tab: add a topic (for example "IT support") and choose IT as its department.
+3. **Users**: tick IT for the agents who work in it.
+4. **Forms** tab: open "IT department" (or the topic) and add fields.
+
+## Business-hours SLAs
+
+Open **Settings** and choose the **Business hours** tab. Set which days are open and the opening and closing times (the default is Monday to Friday, 09:00 to 17:00), and add holidays. Then, on the **SLA plans** tab, use **Count business hours** on any plan.
+
+A business-hours plan of 8 hours opened at 16:00 on Friday is due at 15:00 on Monday (1 hour on Friday plus 7 hours on Monday), because nights and weekends do not count. Plans set to "Every hour" count the clock around the clock. A ticket keeps the due time it got when it was created (or last reopened); changing a plan or the schedule only affects tickets created afterwards.
+
+Times use `APP_TIMEZONE` from `.env`.
+
+## Email notifications
+
+| When | Who is emailed |
+|------|----------------|
+| A client opens a ticket | The client (confirmation). The assigned agent, or all admins if no agent is assigned |
+| Staff post a reply | The client (internal notes are never emailed) |
+| A client replies | The assigned agent, or all admins |
+| A staff member assigns a ticket to someone else | The new assignee |
+| A ticket becomes overdue | The assigned agent, or all admins (once per due time) |
+
+**Where the emails go.** Out of the box `MAIL_MAILER=log` is set, so emails are not sent: they are written to `storage/logs/laravel.log`. This lets you test without a mail server. To send real email, edit `.env`, for example:
+
+```
+APP_URL=http://127.0.0.1:8000
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-smtp-username
+MAIL_PASSWORD=your-smtp-password
+MAIL_FROM_ADDRESS="helpdesk@yourcompany.com"
+MAIL_FROM_NAME="HelpDesk"
+```
+
+Port 587 needs nothing more. For port 465 also add `MAIL_SCHEME=smtps`. Gmail needs an "app password" (not your normal password). [Mailtrap](https://mailtrap.io) is a free inbox for testing. `APP_URL` must be the address people use, because the emails contain links to tickets.
+
+After changing `.env`, run `php artisan config:clear`, then check it works:
+
+```
+php artisan helpdesk:test-email you@example.com
+```
+
+A mail problem never breaks a ticket action: the error is written to `storage/logs/laravel.log` and the ticket still saves. Set `HELPDESK_EMAIL=false` in `.env` to turn all notifications off.
+
+**Overdue emails need a scheduled task.** Nothing else notices that a ticket became overdue while nobody is using the site, so run this command every few minutes:
+
+```
+php artisan helpdesk:notify-overdue
+```
+
+On Windows, create a task that runs every 5 minutes (change both paths to yours; run this once in a Command Prompt):
+
+```
+schtasks /Create /SC MINUTE /MO 5 /TN "HelpDesk overdue" /TR "\"C:\xampp\php\php.exe\" \"C:\xampp\htdocs\helpdesk\artisan\" helpdesk:notify-overdue"
+```
+
+## Updating an existing install
+
+1. Copy this folder's files over your project and overwrite.
+2. Delete these files if they exist (they were replaced): `resources/views/settings.blade.php` and `resources/views/forms.blade.php`.
+3. Run the new migrations. They only add tables and columns and keep your data:
+   ```
+   php artisan migrate
+   ```
+4. Run `php artisan view:clear`, `php artisan route:clear` and `php artisan config:clear`, then refresh.
+
+## If the page looks small in a browser
+
+The layout scales up on large screens. If Edge still looks smaller than Chrome, the browser zoom is probably below 100%: press `Ctrl+0` to reset it.

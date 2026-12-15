@@ -12,7 +12,6 @@ class UserController extends Controller
     {
         return view('users.index', [
             'staff' => User::whereIn('role', ['admin', 'agent'])->with('departments')->orderBy('name')->get(),
-            'clients' => User::where('role', 'client')->withCount('tickets')->orderBy('client_number')->get(),
             'departments' => Department::orderBy('name')->get(),
         ]);
     }

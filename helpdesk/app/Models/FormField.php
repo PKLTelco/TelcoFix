@@ -17,7 +17,7 @@ class FormField extends Model
         'file' => 'File upload',
     ];
 
-    protected $fillable = ['topic_id', 'label', 'type', 'options', 'required', 'sort_order'];
+    protected $fillable = ['topic_id', 'department_id', 'label', 'type', 'options', 'required', 'sort_order'];
 
     protected function casts(): array
     {
@@ -29,6 +29,11 @@ class FormField extends Model
         return $this->belongsTo(Topic::class);
     }
 
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
     // The choices of a "list" field, one per line.
     public function optionList(): array
     {
@@ -37,10 +42,14 @@ class FormField extends Model
         return array_values(array_filter(array_map('trim', $lines), fn ($l) => $l !== ''));
     }
 
-    // Fields that apply to a help topic: the ones for all topics plus that topic's own.
-    public function scopeForTopic(Builder $query, int $topicId): Builder
+    // The form for a help topic is built from three layers:
+    // fields for all help topics, fields for the topic's department, and the topic's own fields.
+    public function scopeForTopic(Builder $query, Topic $topic): Builder
     {
-        return $query->where(fn ($w) => $w->whereNull('topic_id')->orWhere('topic_id', $topicId))
+        return $query->where(fn ($w) => $w
+            ->where(fn ($all) => $all->whereNull('topic_id')->whereNull('department_id'))
+            ->orWhere('department_id', $topic->department_id)
+            ->orWhere('topic_id', $topic->id))
             ->orderBy('sort_order')->orderBy('id');
     }
 

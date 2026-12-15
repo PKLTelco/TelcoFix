@@ -63,18 +63,5 @@
         <div><button class="btn" type="submit">Add staff member</button></div>
     </form>
 
-    <h2 style="font-size:20px;margin-top:8px">Clients</h2>
-    <div class="card np scroll">
-        <table>
-            <thead><tr><th>Client ID</th><th>Name</th><th>Email</th><th>Tickets</th><th>Registered</th></tr></thead>
-            <tbody>
-            @forelse ($clients as $c)
-                <tr><td><span class="pill">{{ $c->client_number }}</span></td><td>{{ $c->name }}</td><td>{{ $c->email }}</td><td>{{ $c->tickets_count }}</td><td class="mut">{{ $c->created_at->format('M j, Y') }}</td></tr>
-            @empty
-                <tr><td colspan="5" class="mut">No clients have registered yet.</td></tr>
-            @endforelse
-            </tbody>
-        </table>
-    </div>
 </div></div>
 @endsection

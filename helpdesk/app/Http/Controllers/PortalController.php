@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
+// The "/" address: sends each person to their own area. Guests go to sign in.
 class PortalController extends Controller
 {
-    // Landing page. Signed-in people go straight to their own area.
     public function index(Request $request)
     {
-        if ($user = $request->user()) {
-            return redirect()->route($user->isStaff() ? 'tickets.index' : 'my.tickets.index');
+        $user = $request->user();
+
+        if (! $user) {
+            return redirect()->route('login');
         }
 
-        return view('portal');
+        return redirect()->route($user->isStaff() ? 'tickets.index' : 'my.tickets.index');
     }
 }

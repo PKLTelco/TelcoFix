@@ -13,7 +13,7 @@ class Ticket extends Model
 
     protected function casts(): array
     {
-        return ['due_at' => 'datetime'];
+        return ['due_at' => 'datetime', 'overdue_notified_at' => 'datetime'];
     }
 
     // Queues shown in the staff sidebar: key => label.
@@ -79,8 +79,8 @@ class Ticket extends Model
     // Start the SLA clock again (used when a ticket is reopened or the client replies).
     public function resetDue(): void
     {
-        $hours = $this->slaPlan?->grace_hours ?? config('helpdesk.sla_hours');
-        $this->due_at = now()->addHours($hours);
+        $this->due_at = $this->slaPlan ? $this->slaPlan->dueFrom(now()) : now()->addHours(config('helpdesk.sla_hours'));
+        $this->overdue_notified_at = null; // allow a new overdue email for the new due time
     }
 
     // Admins see everything. Agents see their departments' tickets and anything assigned to them.

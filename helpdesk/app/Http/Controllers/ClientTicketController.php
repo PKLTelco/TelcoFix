@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\FormField;
 use App\Models\Ticket;
 use App\Models\Topic;
+use App\Services\NotificationService;
 use App\Services\TicketService;
 use Illuminate\Http\Request;
 
 // Everything a signed-in client can do with their own tickets.
 class ClientTicketController extends Controller
 {
-    public function __construct(private TicketService $service)
+    public function __construct(private TicketService $service, private NotificationService $notifications)
     {
     }
 
@@ -41,7 +42,7 @@ class ClientTicketController extends Controller
         }
 
         // The form is built from the admin's custom fields for this help topic.
-        $fields = FormField::forTopic($topic->id)->get();
+        $fields = FormField::forTopic($topic)->get();
         $rules = [
             'subject' => ['required', 'string', 'max:200'],
             'message' => ['required', 'string', 'max:10000'],
@@ -97,6 +98,8 @@ class ClientTicketController extends Controller
             $ticket->resetDue();
             $ticket->save();
         }
+
+        $this->notifications->clientReplied($ticket, $entry); // email the agent
 
         return redirect()->route('my.tickets.show', $ticket)->with('success', 'Reply sent.');
     }

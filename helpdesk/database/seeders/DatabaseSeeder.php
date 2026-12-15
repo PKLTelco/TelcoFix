@@ -81,7 +81,7 @@ class DatabaseSeeder extends Seeder
         }
         $ticket->created_at = now()->subHours($hoursAgo);
         $ticket->updated_at = now()->subHours(min(array_column($entries, 3)));
-        $ticket->due_at = $ticket->created_at->copy()->addHours($plan->grace_hours);
+        $ticket->due_at = $plan->dueFrom($ticket->created_at);
         $ticket->save();
 
         foreach ($entries as [$type, $author, $body, $ago]) {

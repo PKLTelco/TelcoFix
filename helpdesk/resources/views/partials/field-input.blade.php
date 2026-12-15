@@ -3,8 +3,9 @@
     $name = ($isFile ? 'files' : 'fields').'['.$field->id.']';
     $dot = ($isFile ? 'files.' : 'fields.').$field->id;
     $id = 'f'.$field->id;
+    $scope = $field->topic_id ? 'topic:'.$field->topic_id : ($field->department_id ? 'dept:'.$field->department_id : 'all');
 @endphp
-<div data-topic="{{ $field->topic_id ?? 'all' }}">
+<div data-scope="{{ $scope }}">
     <label for="{{ $id }}">{{ $field->label }}@unless ($field->required) <span class="mut">(optional)</span>@endunless</label>
     @if ($field->type === 'textarea')
         <textarea id="{{ $id }}" name="{{ $name }}" rows="3" @required($field->required)>{{ old($dot) }}</textarea>

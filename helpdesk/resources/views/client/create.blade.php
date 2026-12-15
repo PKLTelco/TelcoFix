@@ -8,7 +8,7 @@
         <div><label for="topic_id">Help topic</label>
             <select id="topic_id" name="topic_id" required>
                 @foreach ($topics as $topic)
-                    <option value="{{ $topic->id }}" @selected(old('topic_id') == $topic->id)>{{ $topic->name }}</option>
+                    <option value="{{ $topic->id }}" data-dept="{{ $topic->department_id }}" @selected(old('topic_id') == $topic->id)>{{ $topic->name }}</option>
                 @endforeach
             </select>
             @error('topic_id')<div class="err">{{ $message }}</div>@enderror</div>
@@ -26,12 +26,16 @@
     </form>
 </div>
 <script>
-    // Show only the custom fields that belong to the selected help topic.
+    // Show only the custom fields that belong to the chosen help topic: fields for all topics,
+    // fields for the topic's department, and the topic's own fields.
     (function () {
         var topic = document.getElementById('topic_id');
         function sync() {
-            document.querySelectorAll('[data-topic]').forEach(function (box) {
-                var show = box.dataset.topic === 'all' || box.dataset.topic === topic.value;
+            var option = topic.options[topic.selectedIndex];
+            var dept = option ? option.getAttribute('data-dept') : '';
+            document.querySelectorAll('[data-scope]').forEach(function (box) {
+                var scope = box.dataset.scope;
+                var show = scope === 'all' || scope === 'topic:' + topic.value || scope === 'dept:' + dept;
                 box.hidden = !show;
                 box.querySelectorAll('input, select, textarea').forEach(function (el) { el.disabled = !show; });
             });

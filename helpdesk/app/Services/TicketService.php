@@ -15,6 +15,10 @@ use Illuminate\Support\Str;
 
 class TicketService
 {
+    public function __construct(private NotificationService $notifications)
+    {
+    }
+
     // Validation rules for any uploaded file.
     public static function fileRules(): array
     {
@@ -24,7 +28,7 @@ class TicketService
     // Creates a ticket: picks the SLA plan, sets the due time, assigns an agent, saves the form answers.
     public function create(User $client, Topic $topic, string $subject, string $message, iterable $fields, array $answers, array $files): Ticket
     {
-        return DB::transaction(function () use ($client, $topic, $subject, $message, $fields, $answers, $files) {
+        $ticket = DB::transaction(function () use ($client, $topic, $subject, $message, $fields, $answers, $files) {
             $department = $topic->department;
 
             // SLA plan: the help topic's plan, else the department's, else the default plan.
@@ -39,7 +43,8 @@ class TicketService
                 'status' => 'open',
                 'assignee_id' => $this->pickAgent($department)?->id,
             ]);
-            $ticket->due_at = now()->addHours($plan?->grace_hours ?? config('helpdesk.sla_hours'));
+            // Due time: plain hours, or working hours only when the plan is set to business hours.
+            $ticket->due_at = $plan ? $plan->dueFrom(now()) : now()->addHours(config('helpdesk.sla_hours'));
             $ticket->save();
 
             $ticket->entries()->create(['type' => 'message', 'author' => $client->name, 'body' => $message]);
@@ -59,6 +64,10 @@ class TicketService
 
             return $ticket;
         });
+
+        $this->notifications->ticketCreated($ticket); // after the ticket is saved
+
+        return $ticket;
     }
 
     // Automatic assignment: the agent in the department with the fewest open tickets.

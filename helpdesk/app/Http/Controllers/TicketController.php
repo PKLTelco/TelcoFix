@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Department;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\NotificationService;
 use App\Services\TicketService;
 use Illuminate\Http\Request;
 
 // Staff side: queues, ticket page, replies, assignment.
 class TicketController extends Controller
 {
-    public function __construct(private TicketService $service)
+    public function __construct(private TicketService $service, private NotificationService $notifications)
     {
     }
 
@@ -26,10 +27,12 @@ class TicketController extends Controller
             $counts[$key] = Ticket::visibleTo($user)->queue($key, $user)->count();
         }
 
+        $deptId = (int) $request->query('department', 0);
         $term = trim((string) $request->query('q', ''));
         $tickets = Ticket::with(['client', 'department', 'assignee'])
             ->visibleTo($user)
             ->queue($queue, $user)
+            ->when($deptId > 0, fn ($query) => $query->where('department_id', $deptId))
             ->when($term !== '', function ($query) use ($term) {
                 $like = '%'.$term.'%';
                 $query->where(fn ($w) => $w
@@ -43,11 +46,12 @@ class TicketController extends Controller
             ->limit(200)
             ->get();
 
-        $departments = Department::withCount(['tickets' => fn ($q) => $q->visibleTo($user)])
+        // Sidebar: each department with the number of tickets it has in the current queue.
+        $departments = Department::withCount(['tickets' => fn ($q) => $q->visibleTo($user)->queue($queue, $user)])
             ->when(! $user->isAdmin(), fn ($q) => $q->whereIn('id', $user->departments()->pluck('departments.id')->all()))
             ->orderBy('name')->get();
 
-        return view('tickets.index', compact('tickets', 'queue', 'term', 'counts', 'departments'));
+        return view('tickets.index', compact('tickets', 'queue', 'term', 'counts', 'departments', 'deptId'));
     }
 
     public function show(Request $request, Ticket $ticket)
@@ -74,6 +78,9 @@ class TicketController extends Controller
         if ($data['type'] === 'reply' && $ticket->status === 'open') {
             $ticket->update(['status' => 'answered']);
         }
+        if ($data['type'] === 'reply') {
+            $this->notifications->staffReplied($ticket, $entry); // email the client
+        }
 
         return redirect()->route('tickets.show', $ticket)
             ->with('success', $data['type'] === 'note' ? 'Note posted.' : 'Reply sent to the client.');
@@ -88,6 +95,7 @@ class TicketController extends Controller
             'assignee_id' => ['nullable', 'integer'],
         ]);
 
+        $previousAssignee = $ticket->assignee_id;
         if ($request->has('assignee_id')) {
             $id = $data['assignee_id'] ?? null;
             if ($id && ! $this->assignable($ticket)->contains('id', $id)) {
@@ -102,6 +110,11 @@ class TicketController extends Controller
             $ticket->status = $data['status'];
         }
         $ticket->save();
+
+        // Tell the new assignee (not when someone assigns the ticket to themselves).
+        if ($ticket->assignee_id && $ticket->assignee_id != $previousAssignee && $ticket->assignee_id != $request->user()->id) {
+            $this->notifications->assigned($ticket->fresh(), $request->user());
+        }
 
         return redirect()->route('tickets.show', $ticket)->with('success', 'Ticket updated.');
     }

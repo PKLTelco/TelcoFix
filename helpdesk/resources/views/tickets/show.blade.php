@@ -55,7 +55,7 @@
                 <span class="mut">Department</span><span>{{ $ticket->department->name }}</span>
                 <span class="mut">Help topic</span><span>{{ $ticket->topic->name }}</span>
                 <span class="mut">Assigned</span><span>{{ $ticket->assignee?->name ?? 'Unassigned' }}</span>
-                <span class="mut">SLA plan</span><span>{{ $ticket->slaPlan ? $ticket->slaPlan->name.' ('.$ticket->slaPlan->grace_hours.'h)' : 'None' }}</span>
+                <span class="mut">SLA plan</span><span>{{ $ticket->slaPlan ? $ticket->slaPlan->name.' ('.$ticket->slaPlan->grace_hours.'h'.($ticket->slaPlan->use_business_hours ? ', business hours' : '').')' : 'None' }}</span>
                 <span class="mut">Due</span><span @class(['due-late' => $ticket->isOverdue()])>{{ $ticket->due_at?->format('M j, H:i') ?? '-' }}@if ($ticket->due_at)<br><span class="mut">{{ $ticket->due_at->diffForHumans() }}</span>@endif</span>
             </div>
         </div>

@@ -6,16 +6,18 @@
 
     {{-- ===== SLA plans ===== --}}
     <h1 style="font-size:22px">SLA plans</h1>
-    <p class="mut" style="margin:0">An SLA plan is the number of hours a ticket may stay open before it counts as overdue. A new ticket uses its help topic's plan, else its department's plan, else the default plan.</p>
+    <p class="mut" style="margin:0">An SLA plan is the number of hours a ticket may stay open before it counts as overdue. A plan can count every hour of the day, or only business hours (set below). A new ticket uses its help topic's plan, else its department's plan, else the default plan.</p>
     <div class="card np scroll">
         <table>
-            <thead><tr><th>Plan</th><th>Hours</th><th></th></tr></thead>
+            <thead><tr><th>Plan</th><th>Hours</th><th>Counts</th><th></th></tr></thead>
             <tbody>
             @foreach ($plans as $p)
                 <tr>
                     <td>{{ $p->name }} @if ($p->is_default)<span class="pill">Default</span>@endif</td>
                     <td>{{ $p->grace_hours }}</td>
+                    <td>{{ $p->use_business_hours ? 'Business hours only' : 'Every hour' }}</td>
                     <td><div class="row">
+                        <form method="POST" action="{{ route('settings.sla.toggle', $p) }}">@csrf @method('PUT')<button class="btn alt small" type="submit">{{ $p->use_business_hours ? 'Count every hour' : 'Count business hours' }}</button></form>
                         @unless ($p->is_default)
                             <form method="POST" action="{{ route('settings.sla.default', $p) }}">@csrf @method('PUT')<button class="btn alt small" type="submit">Make default</button></form>
                             <form method="POST" action="{{ route('settings.sla.destroy', $p) }}">@csrf @method('DELETE')<button class="btn alt small" type="submit">Remove</button></form>
@@ -32,9 +34,55 @@
             <div class="grow"><label for="sla_name">Name</label><input id="sla_name" name="name" required></div>
             <div class="grow"><label for="grace_hours">Hours until due</label><input id="grace_hours" name="grace_hours" type="number" min="1" max="8760" required></div>
         </div>
+        <label class="inline"><input type="checkbox" name="use_business_hours" value="1"> Count business hours only</label>
         <label class="inline"><input type="checkbox" name="is_default" value="1"> Make this the default plan</label>
         <div><button class="btn" type="submit">Add SLA plan</button></div>
     </form>
+
+    {{-- ===== Business hours ===== --}}
+    <h1 style="font-size:22px;margin-top:16px">Business hours</h1>
+    <p class="mut" style="margin:0">SLA plans set to "business hours only" count just the time below, and skip closed days and holidays. Times use the server time zone ({{ config('app.timezone') }}). Tickets that already exist keep their due time.</p>
+    <form class="card form" method="POST" action="{{ route('settings.hours.update') }}">
+        @csrf @method('PUT')
+        <div class="scroll">
+            <table>
+                <thead><tr><th>Day</th><th>Open</th><th>Opens</th><th>Closes</th></tr></thead>
+                <tbody>
+                @foreach ([1, 2, 3, 4, 5, 6, 0] as $d)
+                    @php $row = $hours[$d] ?? null; @endphp
+                    <tr>
+                        <td>{{ \App\Models\BusinessHour::DAYS[$d] }}</td>
+                        <td><label class="inline"><input type="checkbox" name="days[{{ $d }}][is_open]" value="1" @checked($row?->is_open)> Open</label></td>
+                        <td><input type="time" name="days[{{ $d }}][opens_at]" value="{{ substr((string) $row?->opens_at, 0, 5) }}" aria-label="{{ \App\Models\BusinessHour::DAYS[$d] }} opens" style="width:140px;min-height:36px"></td>
+                        <td><input type="time" name="days[{{ $d }}][closes_at]" value="{{ substr((string) $row?->closes_at, 0, 5) }}" aria-label="{{ \App\Models\BusinessHour::DAYS[$d] }} closes" style="width:140px;min-height:36px"></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+        @if ($errors->has('hours'))<div class="err" role="alert">{{ $errors->first('hours') }}</div>@endif
+        <div><button class="btn" type="submit">Save business hours</button></div>
+    </form>
+
+    <div class="card">
+        <b>Holidays and closed days</b>
+        <ul class="plain">
+            @forelse ($holidays as $h)
+                <li>
+                    <span>{{ \Illuminate\Support\Carbon::parse($h->date)->format('D, M j, Y') }} &middot; {{ $h->name }}</span>
+                    <form method="POST" action="{{ route('settings.holidays.destroy', $h) }}">@csrf @method('DELETE')<button class="btn alt small" type="submit">Remove</button></form>
+                </li>
+            @empty
+                <li class="mut">No holidays added.</li>
+            @endforelse
+        </ul>
+        <form class="row" method="POST" action="{{ route('settings.holidays.store') }}" style="margin-top:12px;align-items:flex-end">
+            @csrf
+            <div><label for="hdate">Date</label><input id="hdate" name="date" type="date" required style="width:180px"></div>
+            <div class="grow"><label for="hname">Name</label><input id="hname" name="name" required></div>
+            <button class="btn" type="submit">Add holiday</button>
+        </form>
+    </div>
 
     {{-- ===== Departments and help topics ===== --}}
     <h1 style="font-size:22px;margin-top:16px">Departments and help topics</h1>
@@ -97,6 +145,6 @@
             <button class="btn" type="submit">Add help topic</button>
         </form>
     </div>
-    @if (! $errors->has('delete')) @include('partials.error') @endif
+    @if (! $errors->has('delete') && ! $errors->has('hours')) @include('partials.error') @endif
 </div></div>
 @endsection

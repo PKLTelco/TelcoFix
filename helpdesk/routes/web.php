@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientTicketController;
 use App\Http\Controllers\FormFieldController;
 use App\Http\Controllers\LoginController;
@@ -14,17 +15,13 @@ use App\Http\Middleware\ClientOnly;
 use App\Http\Middleware\StaffOnly;
 use Illuminate\Support\Facades\Route;
 
-// ----- Public -----
-Route::redirect('/', '/portal');
-Route::get('/portal', [PortalController::class, 'index'])->name('portal');
-Route::view('/kb', 'kb')->name('kb');
+// ----- Entry point: sends each person to the right place (guests go to sign in) -----
+Route::get('/', [PortalController::class, 'index'])->name('portal');
 
-// ----- Sign in and registration (clients register themselves) -----
+// ----- Sign in. There is no self-registration: staff create client accounts. -----
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,15');
-    Route::get('/register', [LoginController::class, 'showRegister'])->name('register');
-    Route::post('/register', [LoginController::class, 'register'])->middleware('throttle:10,60');
 });
 
 // ----- Any signed-in person -----
@@ -33,6 +30,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/account', [AccountController::class, 'edit'])->name('account.edit');
     Route::put('/account', [AccountController::class, 'update'])->name('account.update');
     Route::get('/attachments/{attachment}', [AttachmentController::class, 'download'])->name('attachments.download');
+    Route::view('/kb', 'kb')->name('kb');
 
     // ----- Clients: their own tickets -----
     Route::middleware(ClientOnly::class)->prefix('my/tickets')->name('my.tickets.')->group(function () {
@@ -49,6 +47,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
         Route::post('/tickets/{ticket}/entries', [TicketController::class, 'reply'])->name('tickets.reply');
         Route::patch('/tickets/{ticket}', [TicketController::class, 'update'])->name('tickets.update');
+
+        // Staff create and manage client accounts.
+        Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
+        Route::post('/clients', [ClientController::class, 'store'])->name('clients.store');
+        Route::put('/clients/{user}/password', [ClientController::class, 'updatePassword'])->name('clients.password');
     });
 
     // ----- Admin only -----
@@ -59,7 +62,15 @@ Route::middleware('auth')->group(function () {
         Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+        Route::get('/settings/departments', [SettingsController::class, 'departmentsIndex'])->name('settings.departments.index');
+        Route::get('/settings/topics', [SettingsController::class, 'topicsIndex'])->name('settings.topics.index');
+        Route::get('/settings/sla', [SettingsController::class, 'slaIndex'])->name('settings.sla.index');
+        Route::get('/settings/hours', [SettingsController::class, 'hoursIndex'])->name('settings.hours.index');
         Route::post('/settings/sla', [SettingsController::class, 'storeSla'])->name('settings.sla.store');
+        Route::put('/settings/sla/{plan}/hours', [SettingsController::class, 'toggleSlaHours'])->name('settings.sla.toggle');
+        Route::put('/settings/hours', [SettingsController::class, 'updateHours'])->name('settings.hours.update');
+        Route::post('/settings/holidays', [SettingsController::class, 'storeHoliday'])->name('settings.holidays.store');
+        Route::delete('/settings/holidays/{holiday}', [SettingsController::class, 'destroyHoliday'])->name('settings.holidays.destroy');
         Route::put('/settings/sla/{plan}/default', [SettingsController::class, 'defaultSla'])->name('settings.sla.default');
         Route::delete('/settings/sla/{plan}', [SettingsController::class, 'destroySla'])->name('settings.sla.destroy');
         Route::post('/settings/departments', [SettingsController::class, 'storeDepartment'])->name('settings.departments.store');
@@ -70,6 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/settings/topics/{topic}', [SettingsController::class, 'destroyTopic'])->name('settings.topics.destroy');
 
         Route::get('/forms', [FormFieldController::class, 'index'])->name('settings.forms.index');
+        Route::get('/forms/{scope}', [FormFieldController::class, 'show'])->where('scope', 'all|dept-[0-9]+|topic-[0-9]+')->name('settings.forms.show');
         Route::post('/forms', [FormFieldController::class, 'store'])->name('settings.forms.store');
         Route::put('/forms/{field}', [FormFieldController::class, 'update'])->name('settings.forms.update');
         Route::delete('/forms/{field}', [FormFieldController::class, 'destroy'])->name('settings.forms.destroy');
