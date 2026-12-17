@@ -1,0 +1,13 @@
+Delete these old files from your project (nothing uses them any more):
+
+resources/views/kb.blade.php
+resources/views/forms.blade.php
+resources/views/portal.blade.php
+resources/views/register.blade.php
+resources/views/settings.blade.php
+resources/views/welcome.blade.php   (optional, it is Laravel's default page)
+
+Then follow "Updating an existing install" in README.md:
+  php artisan migrate
+  php artisan db:seed --class=ExtrasSeeder
+  php artisan optimize:clear

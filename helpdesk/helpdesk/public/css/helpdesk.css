@@ -1,0 +1,73 @@
+/*
+ * HelpDesk theme on top of Bootstrap 5.3.
+ * Colours come from config/helpdesk.php (theme) through the --hd-* variables that the layout writes into the page.
+ * To change the colours, edit the theme in config/helpdesk.php or .env. You normally do not need to edit this file.
+ */
+:root {
+  --bs-primary: var(--hd-primary);
+  --bs-primary-rgb: var(--hd-primary-rgb);
+  --bs-link-color: var(--hd-primary);
+  --bs-link-color-rgb: var(--hd-primary-rgb);
+  --bs-link-hover-color: color-mix(in srgb, var(--hd-primary) 78%, #000);
+  --bs-primary-bg-subtle: color-mix(in srgb, var(--hd-primary) 14%, #fff);
+  --bs-primary-border-subtle: color-mix(in srgb, var(--hd-primary) 35%, #fff);
+  --bs-primary-text-emphasis: color-mix(in srgb, var(--hd-primary) 65%, #000);
+}
+
+body { background-color: var(--hd-bg); }
+
+/* Top bar */
+.hd-navbar { background: var(--hd-navbar); }
+.hd-navbar .nav-link { border-radius: .5rem; }
+.hd-navbar .nav-link.active { background: rgba(255, 255, 255, .16); color: #fff; }
+
+/* Buttons */
+.btn-primary {
+  --bs-btn-bg: var(--hd-primary);
+  --bs-btn-border-color: var(--hd-primary);
+  --bs-btn-hover-bg: color-mix(in srgb, var(--hd-primary) 85%, #000);
+  --bs-btn-hover-border-color: color-mix(in srgb, var(--hd-primary) 80%, #000);
+  --bs-btn-active-bg: color-mix(in srgb, var(--hd-primary) 78%, #000);
+  --bs-btn-active-border-color: color-mix(in srgb, var(--hd-primary) 72%, #000);
+  --bs-btn-disabled-bg: var(--hd-primary);
+  --bs-btn-disabled-border-color: var(--hd-primary);
+  --bs-btn-focus-shadow-rgb: var(--hd-primary-rgb);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--hd-primary);
+  --bs-btn-border-color: var(--hd-primary);
+  --bs-btn-hover-bg: var(--hd-primary);
+  --bs-btn-hover-border-color: var(--hd-primary);
+  --bs-btn-active-bg: var(--hd-primary);
+  --bs-btn-active-border-color: var(--hd-primary);
+  --bs-btn-disabled-color: var(--hd-primary);
+  --bs-btn-disabled-border-color: var(--hd-primary);
+  --bs-btn-focus-shadow-rgb: var(--hd-primary-rgb);
+}
+
+/* Navigation pieces */
+.nav { --bs-nav-link-color: var(--hd-primary); --bs-nav-link-hover-color: color-mix(in srgb, var(--hd-primary) 78%, #000); }
+.nav-pills { --bs-nav-pills-link-active-bg: var(--hd-primary); }
+.list-group { --bs-list-group-active-bg: var(--hd-primary); --bs-list-group-active-border-color: var(--hd-primary); }
+
+/* Form controls */
+.form-control:focus, .form-select:focus {
+  border-color: color-mix(in srgb, var(--hd-primary) 55%, #fff);
+  box-shadow: 0 0 0 .25rem rgba(var(--hd-primary-rgb), .25);
+}
+.form-check-input:checked { background-color: var(--hd-primary); border-color: var(--hd-primary); }
+.form-check-input:focus { border-color: color-mix(in srgb, var(--hd-primary) 55%, #fff); box-shadow: 0 0 0 .25rem rgba(var(--hd-primary-rgb), .25); }
+
+/* Small helpers */
+.card { border-color: #DDE3EA; }
+.pre-wrap { white-space: pre-wrap; }
+.picker { max-height: 520px; overflow-y: auto; }
+.table > :not(caption) > * > * { padding-top: .8rem; padding-bottom: .8rem; }
+.table thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); white-space: nowrap; }
+
+/* Knowledgebase article text (rendered Markdown) */
+.kb-body { line-height: 1.7; }
+.kb-body h2, .kb-body h3 { margin-top: 1.6rem; font-size: 1.25rem; }
+.kb-body img { max-width: 100%; height: auto; }
+.kb-body pre { background: var(--bs-tertiary-bg); padding: .8rem 1rem; border-radius: .5rem; overflow-x: auto; }
+.kb-body blockquote { border-left: 4px solid var(--bs-primary-border-subtle); padding-left: 1rem; color: var(--bs-secondary-color); }
