@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'New ticket')
 @section('content')
-<div class="row justify-content-center">
+<div class="row g-4 justify-content-center">
     <div class="col-lg-8">
         <form class="card" method="POST" action="{{ route('my.tickets.store') }}" enctype="multipart/form-data">
             @csrf
@@ -11,10 +11,11 @@
                     <label for="topic_id" class="form-label">Help topic</label>
                     <select id="topic_id" name="topic_id" class="form-select" required>
                         @foreach ($topics as $topic)
-                            <option value="{{ $topic->id }}" data-dept="{{ $topic->department_id }}" @selected(old('topic_id') == $topic->id)>{{ $topic->name }}</option>
+                            <option value="{{ $topic->id }}" data-dept="{{ $topic->department_id }}" data-due="{{ $dueByTopic[$topic->id] }}" @selected(old('topic_id') == $topic->id)>{{ $topic->name }}</option>
                         @endforeach
                     </select>
                     @error('topic_id')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                    <div id="due-note" class="form-text">We aim to reply by <strong id="due-text"></strong> ({{ config('app.timezone') }}).</div>
                 </div>
 
                 {{-- Custom fields set up by the admin under Settings > Forms. Shown only for the chosen help topic. --}}
@@ -30,6 +31,12 @@
             </div>
         </form>
     </div>
+    <div class="col-lg-4">
+        @include('partials.support-hours')
+        <div class="card mt-3"><div class="card-body small">
+            Looking for a quick answer? Search the <a href="{{ route('kb.index') }}">knowledgebase</a> before you open a ticket.
+        </div></div>
+    </div>
 </div>
 <script>
     // Show only the custom fields that belong to the chosen help topic: fields for all topics,
@@ -38,6 +45,7 @@
         var topic = document.getElementById('topic_id');
         function sync() {
             var option = topic.options[topic.selectedIndex];
+            document.getElementById('due-text').textContent = option ? option.getAttribute('data-due') : '';
             var dept = option ? option.getAttribute('data-dept') : '';
             document.querySelectorAll('[data-scope]').forEach(function (box) {
                 var scope = box.dataset.scope;

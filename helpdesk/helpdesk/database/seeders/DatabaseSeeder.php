@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Department;
 use App\Models\FormField;
+use App\Models\Organization;
 use App\Models\SlaPlan;
 use App\Models\Ticket;
 use App\Models\Topic;
@@ -53,10 +54,16 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
+        // Two offices, with an agent in each. Clients belong to one of them.
+        $head = Organization::create(['name' => 'Head Office', 'description' => 'Main office']);
+        $bandung = Organization::create(['name' => 'Bandung Office', 'description' => 'Regional office']);
+        $dewi->update(['organization_id' => $head->id]);
+        $agus->update(['organization_id' => $bandung->id]);
+
         // Demo clients (password: client123).
-        $budi = User::create(['name' => 'Budi Santoso', 'email' => 'budi@example.com', 'password' => 'client123', 'role' => 'client']);
-        $sari = User::create(['name' => 'Sari Wijaya', 'email' => 'sari@example.com', 'password' => 'client123', 'role' => 'client']);
-        $rizky = User::create(['name' => 'Rizky Pratama', 'email' => 'rizky@example.com', 'password' => 'client123', 'role' => 'client']);
+        $budi = User::create(['name' => 'Budi Santoso', 'email' => 'budi@example.com', 'password' => 'client123', 'role' => 'client', 'organization_id' => $head->id]);
+        $sari = User::create(['name' => 'Sari Wijaya', 'email' => 'sari@example.com', 'password' => 'client123', 'role' => 'client', 'organization_id' => $head->id]);
+        $rizky = User::create(['name' => 'Rizky Pratama', 'email' => 'rizky@example.com', 'password' => 'client123', 'role' => 'client', 'organization_id' => $bandung->id]);
 
         $this->ticket(830199, 'Cannot reset my password', $budi, $support, $access, $priority, 'open', $dewi, 30, [
             ['message', 'Budi Santoso', 'The reset link says it has expired, even when I click it right away.', 30],

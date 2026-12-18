@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CannedResponse;
 use App\Models\Department;
+use App\Models\Organization;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\NotificationService;
@@ -21,15 +22,15 @@ class TicketController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        [$queue, $deptId, $term, $priority] = $this->filters($request);
+        [$queue, $deptId, $term, $priority, $organizationId] = $this->filters($request);
 
         $counts = [];
         foreach (Ticket::QUEUES as $key => $label) {
             $counts[$key] = Ticket::visibleTo($user)->queue($key, $user)->count();
         }
 
-        $tickets = $this->filteredQuery($user, $queue, $deptId, $term, $priority)
-            ->with(['client', 'department', 'assignee'])
+        $tickets = $this->filteredQuery($user, $queue, $deptId, $term, $priority, $organizationId)
+            ->with(['client.organization', 'department', 'assignee'])
             ->latest('updated_at')
             ->limit(200)
             ->get();
@@ -39,17 +40,21 @@ class TicketController extends Controller
             ->when(! $user->isAdmin(), fn ($q) => $q->whereIn('id', $user->departments()->pluck('departments.id')->all()))
             ->orderBy('name')->get();
 
-        return view('tickets.index', compact('tickets', 'queue', 'term', 'counts', 'departments', 'deptId', 'priority'));
+        return view('tickets.index', [
+            'tickets' => $tickets, 'queue' => $queue, 'term' => $term, 'counts' => $counts, 'departments' => $departments,
+            'deptId' => $deptId, 'priority' => $priority, 'organizationId' => $organizationId,
+            'organizations' => Organization::orderBy('name')->get(),
+        ]);
     }
 
     // Downloads the list you are looking at (same queue, department, priority and search) as a CSV file.
     public function export(Request $request)
     {
         $user = $request->user();
-        [$queue, $deptId, $term, $priority] = $this->filters($request);
+        [$queue, $deptId, $term, $priority, $organizationId] = $this->filters($request);
 
-        $tickets = $this->filteredQuery($user, $queue, $deptId, $term, $priority)
-            ->with(['client', 'department', 'topic', 'assignee'])
+        $tickets = $this->filteredQuery($user, $queue, $deptId, $term, $priority, $organizationId)
+            ->with(['client.organization', 'department', 'topic', 'assignee'])
             ->latest('updated_at')->limit(5000)->get();
 
         $stamp = fn ($date) => $date?->format('Y-m-d H:i') ?? '';
@@ -59,9 +64,9 @@ class TicketController extends Controller
             fwrite($out, "\xEF\xBB\xBF"); // lets Excel read accents and other characters correctly
             $put = fn (array $row) => fputcsv($out, array_map([self::class, 'csvSafe'], $row), ',', '"', '');
 
-            $put(['Ticket', 'Subject', 'Client ID', 'Client', 'Email', 'Department', 'Help topic', 'Status', 'Priority', 'Assigned to', 'Created', 'Due', 'First response', 'Closed', 'Rating']);
+            $put(['Ticket', 'Subject', 'Client ID', 'Client', 'Email', 'Organization', 'Department', 'Help topic', 'Status', 'Priority', 'Assigned to', 'Created', 'Due', 'First response', 'Closed', 'Rating']);
             foreach ($tickets as $t) {
-                $put([$t->id, $t->subject, $t->client->client_number, $t->client->name, $t->client->email, $t->department->name, $t->topic->name,
+                $put([$t->id, $t->subject, $t->client->client_number, $t->client->name, $t->client->email, $t->client->organization?->name ?? '', $t->department->name, $t->topic->name,
                     ucfirst($t->displayStatus()), ucfirst($t->priority), $t->assignee?->name ?? 'Unassigned',
                     $stamp($t->created_at), $stamp($t->due_at), $stamp($t->first_response_at), $stamp($t->closed_at), $t->rating ?? '']);
             }
@@ -72,7 +77,7 @@ class TicketController extends Controller
     public function show(Request $request, Ticket $ticket)
     {
         $this->authorizeTicket($request, $ticket);
-        $ticket->load(['client', 'department', 'topic', 'assignee', 'slaPlan', 'values', 'attachments', 'entries.attachments', 'events.user']);
+        $ticket->load(['client.organization', 'department', 'topic', 'assignee', 'slaPlan', 'values', 'attachments', 'entries.attachments', 'events.user', 'mergedInto', 'mergedTickets']);
 
         return view('tickets.show', [
             'ticket' => $ticket,
@@ -85,6 +90,9 @@ class TicketController extends Controller
     public function reply(Request $request, Ticket $ticket)
     {
         $this->authorizeTicket($request, $ticket);
+        if ($ticket->merged_into_id) {
+            return back()->withErrors(['body' => "This ticket was merged into #{$ticket->merged_into_id}. Reply there."]);
+        }
         $data = $request->validate([
             'type' => ['required', 'in:reply,note'],
             'body' => ['required', 'string', 'max:10000'],
@@ -109,6 +117,34 @@ class TicketController extends Controller
             ->with('success', $data['type'] === 'note' ? 'Note posted.' : 'Reply sent to the client.');
     }
 
+    // Merge this ticket into another one of the same client.
+    public function merge(Request $request, Ticket $ticket)
+    {
+        $this->authorizeTicket($request, $ticket);
+        $user = $request->user();
+        $data = $request->validate(['target_id' => ['required', 'integer']]);
+
+        // Only tickets the person may see can be a target (and a hidden one looks the same as a missing one).
+        $target = Ticket::visibleTo($user)->find($data['target_id']);
+
+        $problem = match (true) {
+            ! $target => 'There is no ticket with that number.',
+            $target->id === $ticket->id => 'A ticket cannot be merged into itself.',
+            $ticket->merged_into_id !== null => "This ticket was already merged into #{$ticket->merged_into_id}.",
+            $target->merged_into_id !== null => "Ticket #{$target->id} was itself merged into #{$target->merged_into_id}. Merge into that one instead.",
+            $target->client_id !== $ticket->client_id => 'Both tickets must belong to the same client.',
+            default => null,
+        };
+        if ($problem) {
+            return back()->withErrors(['target_id' => $problem]);
+        }
+
+        $this->service->merge($ticket, $target, $user);
+        $this->notifications->merged($ticket->fresh(), $target->fresh(), $user);
+
+        return redirect()->route('tickets.show', $target)->with('success', "Ticket #{$ticket->id} was merged into this ticket.");
+    }
+
     // Change status, assignee, priority, or transfer to another department.
     public function update(Request $request, Ticket $ticket)
     {
@@ -127,8 +163,10 @@ class TicketController extends Controller
         if (! empty($data['department_id']) && $data['department_id'] != $ticket->department_id) {
             // Transfer: the new department's least busy agent takes the ticket.
             $from = $ticket->department;
+            $transferredFrom = $from;
+            $previousAssigneeUser = $ticket->assignee;
             $to = Department::findOrFail($data['department_id']);
-            $agent = $this->service->pickAgent($to);
+            $agent = $this->service->pickAgent($to, $ticket->client);
 
             $ticket->department_id = $to->id;
             $ticket->assignee_id = $agent?->id;
@@ -165,6 +203,11 @@ class TicketController extends Controller
         }
         $ticket->save();
 
+        // A transfer: tell the client and the agent who had the ticket.
+        if (isset($transferredFrom)) {
+            $this->notifications->transferred($ticket->fresh(), $transferredFrom, $user, $previousAssigneeUser);
+        }
+
         // Tell the new assignee (not when someone assigns the ticket to themselves).
         if ($ticket->assignee_id && $ticket->assignee_id != $previousAssignee && $ticket->assignee_id != $user->id) {
             $this->notifications->assigned($ticket->fresh(), $user);
@@ -193,16 +236,18 @@ class TicketController extends Controller
             (int) $request->query('department', 0),
             trim((string) $request->query('q', '')),
             array_key_exists($priority, Ticket::PRIORITIES) ? $priority : null,
+            (int) $request->query('organization', 0),
         ];
     }
 
-    private function filteredQuery(User $user, string $queue, int $deptId, string $term, ?string $priority): Builder
+    private function filteredQuery(User $user, string $queue, int $deptId, string $term, ?string $priority, int $organizationId = 0): Builder
     {
         return Ticket::query()
             ->visibleTo($user)
             ->queue($queue, $user)
             ->when($deptId > 0, fn ($query) => $query->where('department_id', $deptId))
             ->when($priority, fn ($query) => $query->where('priority', $priority))
+            ->when($organizationId > 0, fn ($query) => $query->whereHas('client', fn ($c) => $c->where('organization_id', $organizationId)))
             ->when($term !== '', function ($query) use ($term) {
                 $like = '%'.$term.'%';
                 $query->where(fn ($w) => $w
@@ -210,7 +255,8 @@ class TicketController extends Controller
                     ->orWhere('subject', 'like', $like)
                     ->orWhereHas('department', fn ($d) => $d->where('name', 'like', $like))
                     ->orWhereHas('client', fn ($c) => $c->where('name', 'like', $like)
-                        ->orWhere('email', 'like', $like)->orWhere('client_number', 'like', $like)));
+                        ->orWhere('email', 'like', $like)->orWhere('client_number', 'like', $like)
+                        ->orWhereHas('organization', fn ($o) => $o->where('name', 'like', $like))));
             });
     }
 

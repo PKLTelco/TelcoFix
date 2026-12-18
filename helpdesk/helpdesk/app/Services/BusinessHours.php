@@ -39,6 +39,65 @@ class BusinessHours
         return Carbon::instance($start)->addHours($hours);
     }
 
+    /* ---------------- for showing the hours to people ---------------- */
+
+    public function hasOpenDays(): bool
+    {
+        return collect($this->schedule())->contains(fn ($row) => $row->is_open && $row->opens_at && $row->closes_at);
+    }
+
+    // The week as short lines, Monday first, with equal days grouped: [['days' => 'Mon - Fri', 'hours' => '09:00 - 17:00'], ...]
+    public function weekSummary(): array
+    {
+        $short = fn (int $d) => substr(BusinessHour::DAYS[$d], 0, 3);
+        $groups = [];
+
+        foreach ([1, 2, 3, 4, 5, 6, 0] as $day) {
+            $row = $this->schedule()[$day] ?? null;
+            $open = $row && $row->is_open && $row->opens_at && $row->closes_at;
+            $hours = $open ? substr($row->opens_at, 0, 5).' - '.substr($row->closes_at, 0, 5) : 'Closed';
+
+            $last = array_key_last($groups);
+            if ($last !== null && $groups[$last]['hours'] === $hours) {
+                $groups[$last]['to'] = $day;
+            } else {
+                $groups[] = ['from' => $day, 'to' => $day, 'hours' => $hours];
+            }
+        }
+
+        return array_map(fn ($g) => [
+            'days' => $g['from'] === $g['to'] ? $short($g['from']) : $short($g['from']).' - '.$short($g['to']),
+            'hours' => $g['hours'],
+        ], $groups);
+    }
+
+    // Are we open at this moment? ['open' => bool, 'until' => closing time when open, 'next' => next opening time when closed]
+    public function status(?CarbonInterface $at = null): array
+    {
+        $now = Carbon::instance($at ?? now());
+
+        if ($window = $this->window($now)) {
+            [$open, $close] = $window;
+            if ($now->getTimestamp() >= $open->getTimestamp() && $now->getTimestamp() < $close->getTimestamp()) {
+                return ['open' => true, 'until' => $close, 'next' => null];
+            }
+        }
+
+        for ($i = 0; $i < 15; $i++) {
+            if (($window = $this->window($now->copy()->addDays($i))) && $window[0]->greaterThan($now)) {
+                return ['open' => false, 'until' => null, 'next' => $window[0]];
+            }
+        }
+
+        return ['open' => false, 'until' => null, 'next' => null];
+    }
+
+    // The next closed days that are still to come.
+    public function upcomingHolidays(int $limit = 3)
+    {
+        return Holiday::where('date', '>=', now()->toDateString())->orderBy('date')->limit($limit)->get();
+    }
+
     // Opening and closing time of the day that $day falls on, or null when closed.
     private function window(Carbon $day): ?array
     {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FormField;
+use App\Models\SlaPlan;
 use App\Models\Ticket;
 use App\Models\Topic;
 use App\Services\NotificationService;
@@ -28,8 +29,19 @@ class ClientTicketController extends Controller
 
     public function create()
     {
+        // "We aim to reply by ...": the due time a new ticket would get for each help topic (the SLA plan, in business hours if set).
+        $topics = Topic::with(['department.slaPlan', 'slaPlan'])->orderBy('name')->get();
+        $default = SlaPlan::where('is_default', true)->first();
+        $dueByTopic = $topics->mapWithKeys(function (Topic $topic) use ($default) {
+            $plan = $topic->slaPlan ?? $topic->department->slaPlan ?? $default;
+            $due = $plan ? $plan->dueFrom(now()) : now()->addHours(config('helpdesk.sla_hours'));
+
+            return [$topic->id => $due->format('D, M j, H:i')];
+        });
+
         return view('client.create', [
-            'topics' => Topic::orderBy('name')->get(),
+            'dueByTopic' => $dueByTopic,
+            'topics' => $topics,
             'fields' => FormField::orderBy('sort_order')->orderBy('id')->get(),
         ]);
     }
@@ -70,7 +82,7 @@ class ClientTicketController extends Controller
 
         // Clients never see internal notes.
         $ticket->load([
-            'department', 'topic', 'assignee', 'values', 'attachments',
+            'department', 'topic', 'assignee', 'values', 'attachments', 'mergedInto',
             'entries' => fn ($q) => $q->where('type', '!=', 'note'),
             'entries.attachments',
         ]);
@@ -98,6 +110,9 @@ class ClientTicketController extends Controller
     public function reply(Request $request, Ticket $ticket)
     {
         abort_unless($ticket->client_id == $request->user()->id, 404);
+        if ($ticket->merged_into_id) {
+            return back()->withErrors(['body' => "This ticket was merged into #{$ticket->merged_into_id}. Please reply there."]);
+        }
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:10000'],

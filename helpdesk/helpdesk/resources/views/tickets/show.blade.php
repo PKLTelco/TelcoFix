@@ -24,6 +24,10 @@
             @if ($errors->has('assignee_id'))<div class="alert alert-danger py-2 mt-3 mb-0" role="alert">{{ $errors->first('assignee_id') }}</div>@endif
         </div></div>
 
+        @if ($ticket->mergedInto)
+            <div class="alert alert-info">This ticket was merged into <a href="{{ route('tickets.show', $ticket->mergedInto) }}">#{{ $ticket->mergedInto->id }}</a>. Its messages are in that ticket, so continue there.</div>
+        @endif
+
         @foreach ($ticket->entries as $e)
             <div @class(['card', 'mb-3', 'border-warning bg-warning-subtle' => $e->type === 'note'])><div class="card-body">
                 <div class="d-flex justify-content-between">
@@ -35,6 +39,7 @@
             </div></div>
         @endforeach
 
+        @unless ($ticket->mergedInto)
         <form class="card" method="POST" action="{{ route('tickets.reply', $ticket) }}" enctype="multipart/form-data">
             @csrf
             <div class="card-body">
@@ -56,6 +61,7 @@
                 </div>
             </div>
         </form>
+        @endunless
     </div>
 
     <div class="col-lg-4">
@@ -65,6 +71,9 @@
                 <dt class="col-5 text-secondary fw-normal">Status</dt><dd class="col-7">{{ ucfirst($ticket->status) }}</dd>
                 <dt class="col-5 text-secondary fw-normal">Department</dt><dd class="col-7">{{ $ticket->department->name }}</dd>
                 <dt class="col-5 text-secondary fw-normal">Help topic</dt><dd class="col-7">{{ $ticket->topic->name }}</dd>
+                @if ($ticket->mergedTickets->isNotEmpty())
+                    <dt class="col-5 text-secondary fw-normal">Merged in</dt><dd class="col-7">@foreach ($ticket->mergedTickets as $m)<a href="{{ route('tickets.show', $m) }}">#{{ $m->id }}</a>@unless ($loop->last), @endunless @endforeach</dd>
+                @endif
                 <dt class="col-5 text-secondary fw-normal">Priority</dt><dd class="col-7">{{ ucfirst($ticket->priority) }}</dd>
                 <dt class="col-5 text-secondary fw-normal">Assigned</dt><dd class="col-7">{{ $ticket->assignee?->name ?? 'Unassigned' }}</dd>
                 <dt class="col-5 text-secondary fw-normal">SLA plan</dt><dd class="col-7">{{ $ticket->slaPlan ? $ticket->slaPlan->name.' ('.$ticket->slaPlan->grace_hours.'h'.($ticket->slaPlan->use_business_hours ? ', business hours' : '').')' : 'None' }}</dd>
@@ -78,6 +87,7 @@
             <h2 class="h6">Client</h2>
             <div>{{ $ticket->client->name }} <span class="badge bg-primary-subtle text-primary-emphasis">{{ $ticket->client->client_number }}</span></div>
             <div class="text-secondary small">{{ $ticket->client->email }}</div>
+            @if ($ticket->client->organization)<div class="small mt-1">Organization: <a href="{{ route('organizations.show', $ticket->client->organization) }}">{{ $ticket->client->organization->name }}</a></div>@endif
         </div></div>
 
         @if ($ticket->values->isNotEmpty() || $ticket->attachments->whereNull('entry_id')->isNotEmpty())
@@ -127,6 +137,19 @@
                 <button class="btn btn-outline-secondary mt-3" type="submit">Transfer</button>
             </div>
         </form>
+
+        @unless ($ticket->mergedInto)
+            <form class="card mb-3" method="POST" action="{{ route('tickets.merge', $ticket) }}" onsubmit="return confirm('Merge this ticket into the other one? This ticket will be closed and its messages move to the other ticket.')">
+                @csrf
+                <div class="card-body">
+                    <label for="target_id" class="form-label">Merge into ticket</label>
+                    <input id="target_id" name="target_id" type="number" min="1" class="form-control" placeholder="Ticket number" value="{{ old('target_id') }}" required>
+                    <div class="form-text">For duplicates. Both tickets must be from the same client. This ticket is closed and its messages move to the other one.</div>
+                    @error('target_id')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                    <button class="btn btn-outline-secondary mt-3" type="submit">Merge</button>
+                </div>
+            </form>
+        @endunless
 
         @if ($ticket->rating)
             <div class="card mb-3"><div class="card-body">

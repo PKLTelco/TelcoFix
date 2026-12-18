@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Ticket extends Model
 {
-    protected $fillable = ['subject', 'client_id', 'department_id', 'topic_id', 'sla_plan_id', 'status', 'assignee_id', 'due_at', 'priority'];
+    protected $fillable = ['subject', 'client_id', 'department_id', 'topic_id', 'sla_plan_id', 'status', 'assignee_id', 'due_at', 'priority', 'merged_into_id'];
 
     protected function casts(): array
     {
@@ -58,9 +58,21 @@ class Ticket extends Model
         return $this->belongsTo(User::class, 'assignee_id');
     }
 
+    // Oldest first. After a merge the moved messages slot into the right place by their date.
     public function entries(): HasMany
     {
-        return $this->hasMany(Entry::class)->orderBy('id');
+        return $this->hasMany(Entry::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class, 'merged_into_id');
+    }
+
+    // Duplicate tickets that were merged into this one.
+    public function mergedTickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class, 'merged_into_id');
     }
 
     public function events(): HasMany
@@ -110,14 +122,20 @@ class Ticket extends Model
     }
 
     // Admins see everything. Agents see their departments' tickets and anything assigned to them.
+    // With HELPDESK_OFFICE_ISOLATION on, an agent who belongs to an office only sees tickets of that office's clients.
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isAdmin()) {
             return $query;
         }
         $ids = $user->departments()->pluck('departments.id')->all();
+        $isolate = config('helpdesk.office_isolation') && $user->organization_id;
 
-        return $query->where(fn ($w) => $w->whereIn('department_id', $ids)->orWhere('assignee_id', $user->id));
+        return $query->where(fn ($w) => $w
+            ->where(fn ($dept) => $dept
+                ->whereIn('department_id', $ids)
+                ->when($isolate, fn ($q) => $q->whereHas('client', fn ($c) => $c->where('organization_id', $user->organization_id))))
+            ->orWhere('assignee_id', $user->id));
     }
 
     public function scopeQueue(Builder $query, string $queue, User $user): Builder

@@ -11,7 +11,11 @@
             </div>
         </div></div>
 
-        @if ($ticket->status === 'closed')
+        @if ($ticket->mergedInto)
+            <div class="alert alert-info">This ticket was combined with <a href="{{ route('my.tickets.show', $ticket->mergedInto) }}">ticket #{{ $ticket->mergedInto->id }}</a>. Please continue there.</div>
+        @endif
+
+        @if ($ticket->status === 'closed' && ! $ticket->mergedInto)
             <form class="card mb-3 border-primary-subtle" method="POST" action="{{ route('my.tickets.rate', $ticket) }}">
                 @csrf
                 <div class="card-body">
@@ -37,6 +41,7 @@
             </div></div>
         @endforeach
 
+        @unless ($ticket->mergedInto)
         <form class="card" method="POST" action="{{ route('my.tickets.reply', $ticket) }}" enctype="multipart/form-data">
             @csrf
             <div class="card-body">
@@ -46,6 +51,7 @@
                 <button class="btn btn-primary mt-3" type="submit">Send reply</button>
             </div>
         </form>
+        @endunless
     </div>
 
     <div class="col-lg-4">

@@ -355,7 +355,7 @@ class ExtrasTest extends TestCase
         $response->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
         $csv = $response->streamedContent();
 
-        $this->assertStringContainsString('Ticket,Subject,"Client ID",Client,Email,Department', $csv);
+        $this->assertStringContainsString('Ticket,Subject,"Client ID",Client,Email,Organization,Department', $csv);
         $this->assertStringContainsString('830199,"Cannot reset my password"', $csv);
         $this->assertStringContainsString('Overdue', $csv);
 

@@ -7,8 +7,9 @@ An osTicket-style ticketing system for Laravel 11 or 12.
 - **Forms are configurable**: on the Forms page an admin picks a form from a list (one per help topic, plus "All help topics") and edits it on its own page. Fields can be text, long text, list (dropdown) or file upload.
 - **SLA plans**: admins define plans (hours until due) and attach them to departments or help topics. A plan can count every hour or **business hours only** (with a weekly schedule and holidays). Open tickets past their due time show as Overdue.
 - **Email notifications**: clients and staff are emailed about new tickets, replies, assignments and overdue tickets.
-- **Knowledgebase**: staff (admins and agents) write, edit, categorise and delete articles in Markdown, with drafts; everyone signed in can read and search the published ones.
+- **Knowledgebase**: staff (admins and agents) write, edit, categorise and delete articles in Markdown, with drafts; everyone signed in can read and search the published ones. Articles can have files attached (manuals, forms, PDFs).
 - **Dashboard**: workload, overdue and unassigned tickets, average first-response and closing times, client satisfaction, tickets per day, per department, per priority, and agent workload (admins).
+- **Organizations** (companies or offices): clients and staff can each belong to one. Tickets can be filtered by it, and new tickets prefer an agent from the client's own office.
 - **Canned replies**, **ticket priority**, an **activity history** on every ticket, **department transfer**, **client ratings** on closed tickets, **auto-closing** of tickets the client never answers, and **CSV export** of any ticket list.
 - **Database**: MySQL, set up for XAMPP.
 
@@ -99,6 +100,7 @@ Change the staff passwords from your name in the top bar. To add more clients, s
 | `app/Http/Controllers/ClientController.php` | Staff: create client accounts, reset client passwords |
 | `app/Http/Controllers/KbController.php` | Knowledgebase: read, search, and (staff) articles and categories |
 | `app/Http/Controllers/DashboardController.php` | The dashboard numbers |
+| `app/Http/Controllers/OrganizationController.php` | Organizations (companies and offices) |
 | `app/Http/Controllers/CannedResponseController.php` | Canned replies |
 | `app/Console/Commands/AutoCloseTickets.php` | `helpdesk:auto-close` |
 | `database/seeders/ExtrasSeeder.php` | Starter knowledgebase articles and canned replies |
@@ -198,6 +200,7 @@ Open **Knowledgebase** in the top bar.
 - Articles are written in **Markdown**: `## Heading`, `**bold**`, `- list`, `1. step`, `[text](https://link)`. Raw HTML and unsafe links are removed, so an article can never run a script.
 - **Categories** group the list. Deleting a category keeps its articles; they move to "Other articles". Use the Sort number to order categories.
 - Staff see how many times each article was viewed.
+- **Attachments**: staff can attach up to 10 files to an article (same size and type limits as ticket files). Clients download them from the article. Files of a draft are visible only to staff. To remove a file, tick it on the edit form. Files are stored privately, and are deleted with the article.
 
 On an existing install, load the starter articles and canned replies once with `php artisan db:seed --class=ExtrasSeeder` (it does nothing if you already have some).
 
@@ -217,6 +220,24 @@ php artisan helpdesk:auto-close
 ```
 
 On Windows, run it once a day with the same `schtasks` pattern shown under "Email notifications", for example `/SC DAILY /ST 02:00 /TN "HelpDesk auto-close"` and `helpdesk:auto-close` at the end of the command.
+
+## Organizations (companies and offices)
+
+An organization is a company or an office. Open **Organizations** in the top bar (all staff) to add and edit them. Each organization has a page listing its clients, its staff and its tickets.
+
+- **Clients**: set the organization when you add a client, or change it later on the **Clients** page (each row has a selector). You can filter the Clients page by organization.
+- **Agents and admins**: an admin sets each staff member's office on the **Users** page. An agent belongs to one office.
+- **Tickets**: the ticket list can be filtered by organization, the search box also finds organization names, the ticket page shows the client's organization, and the CSV export has an Organization column.
+- **Auto-assignment prefers the same office**: when a client belongs to an organization, a new ticket goes to the least busy agent of that department who is in the **same organization**. If the department has no agent in that office, it goes to the least busy agent of the department as before. Turn this off with `HELPDESK_PREFER_SAME_OFFICE=false` in `.env`.
+- **Office isolation (optional, off by default)**: set `HELPDESK_OFFICE_ISOLATION=true` in `.env`. Then an agent who belongs to an office only sees tickets of that office's clients (inside their departments), plus tickets assigned to them. Agents with no office, and admins, are not restricted. A client with no organization is not visible to an agent who has an office.
+- Deleting an organization keeps its clients and staff; they simply have no organization afterwards.
+
+## Merging tickets, transfers and what clients see
+
+- **Merge** (staff ticket page, "Merge into ticket"): enter the number of another ticket **from the same client**. The duplicate's messages (and the files that came with them) move into that ticket in date order, the duplicate is closed and points at it, and both tickets get a line in their Activity. If the duplicate was still open, the target is reopened so it gets answered. Nobody can reply to a merged ticket; they are sent to the other one. You can only merge into tickets you are allowed to see.
+- **Emails**: a merge emails the client ("your two tickets were combined") and the agent of the ticket that stays open. A **transfer** to another department emails the client and the agent who had the ticket, while the new agent gets the usual "assigned to you" email. The person who performs the action is never emailed about it.
+- **Support hours for clients**: the client pages show the support hours from Settings > Business hours, whether you are open right now (or when you reopen), and the next holidays. The card is hidden if no day is open.
+- **Expected reply time**: on the new-ticket form, choosing a help topic shows "We aim to reply by ..." worked out from that topic's SLA plan (using business hours if the plan counts them).
 
 ## Tests
 
@@ -283,10 +304,12 @@ schtasks /Create /SC MINUTE /MO 5 /TN "HelpDesk overdue" /TR "\"C:\xampp\php\php
 
 ## Updating an existing install
 
+This package contains **everything added since the version you uploaded**, so you can copy it over whether or not you applied the earlier update.
+
 1. Copy this folder's contents over your project and overwrite. Your `.env` is not part of it, so your settings, theme and logo stay.
 2. Delete these old files, which earlier updates replaced and nothing uses any more (if they exist):
    `resources/views/kb.blade.php`, `resources/views/forms.blade.php`, `resources/views/portal.blade.php`, `resources/views/register.blade.php`, `resources/views/settings.blade.php`, `resources/views/welcome.blade.php`.
-3. Run the new migration. It only adds tables and columns, keeps all your data, and fills in the new first-response and closed times for tickets you already have:
+3. Run the new migrations. They only add tables and columns, keep all your data, and fill in the new first-response and closed times for tickets you already have:
    ```
    php artisan migrate
    ```
@@ -295,6 +318,8 @@ schtasks /Create /SC MINUTE /MO 5 /TN "HelpDesk overdue" /TR "\"C:\xampp\php\php
    php artisan db:seed --class=ExtrasSeeder
    ```
 5. Run `php artisan optimize:clear`, then refresh. Optionally run `php artisan test` to check everything.
+
+Your existing clients and staff start with **no organization**. Create your offices on the Organizations page, then set each person's organization (clients on the Clients page, staff on the Users page).
 
 ## If the page looks small in a browser
 

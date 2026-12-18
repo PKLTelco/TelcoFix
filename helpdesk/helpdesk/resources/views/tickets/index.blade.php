@@ -14,7 +14,7 @@
             <div class="text-secondary small fw-semibold px-2 pt-2 pb-1">QUEUES</div>
             <div class="list-group list-group-flush">
                 @foreach (\App\Models\Ticket::QUEUES as $key => $label)
-                    <a @class(['list-group-item', 'list-group-item-action', 'd-flex', 'justify-content-between', 'align-items-center', 'active' => $queue === $key]) href="{{ route('tickets.index', array_filter(['queue' => $key, 'department' => $deptId ?: null])) }}">{{ $label }}<span class="badge text-bg-light border">{{ $counts[$key] }}</span></a>
+                    <a @class(['list-group-item', 'list-group-item-action', 'd-flex', 'justify-content-between', 'align-items-center', 'active' => $queue === $key]) href="{{ route('tickets.index', array_filter(['queue' => $key, 'department' => $deptId ?: null, 'organization' => $organizationId ?: null])) }}">{{ $label }}<span class="badge text-bg-light border">{{ $counts[$key] }}</span></a>
                 @endforeach
             </div>
             <div class="text-secondary small fw-semibold px-2 pt-3 pb-1">DEPARTMENTS</div>
@@ -43,6 +43,10 @@
                     <input type="hidden" name="queue" value="{{ $queue }}">
                     @if ($deptId)<input type="hidden" name="department" value="{{ $deptId }}">@endif
                     <input class="form-control" name="q" value="{{ $term }}" aria-label="Search tickets" placeholder="Search by number, subject, client name, client ID or department">
+                    <select class="form-select flex-grow-0 w-auto" name="organization" aria-label="Organization">
+                        <option value="">Any organization</option>
+                        @foreach ($organizations as $o)<option value="{{ $o->id }}" @selected($organizationId == $o->id)>{{ $o->name }}</option>@endforeach
+                    </select>
                     <select class="form-select flex-grow-0 w-auto" name="priority" aria-label="Priority">
                         <option value="">Any priority</option>
                         @foreach (\App\Models\Ticket::PRIORITIES as $key => $label)<option value="{{ $key }}" @selected($priority === $key)>{{ $label }}</option>@endforeach
@@ -51,7 +55,7 @@
                 </form>
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
                     <span class="text-secondary small">{{ $caption }}</span>
-                    <a class="btn btn-sm btn-outline-secondary" href="{{ route('tickets.export', array_filter(['queue' => $queue, 'department' => $deptId ?: null, 'priority' => $priority, 'q' => $term !== '' ? $term : null])) }}">Export CSV</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ route('tickets.export', array_filter(['queue' => $queue, 'department' => $deptId ?: null, 'priority' => $priority, 'organization' => $organizationId ?: null, 'q' => $term !== '' ? $term : null])) }}">Export CSV</a>
                 </div>
             </div>
             <div class="table-responsive">
@@ -62,7 +66,7 @@
                         <tr>
                             <td><a href="{{ route('tickets.show', $t) }}">#{{ $t->id }}</a></td>
                             <td>{{ $t->subject }}</td>
-                            <td>{{ $t->client->name }}<div class="text-secondary small">{{ $t->client->client_number }}</div></td>
+                            <td>{{ $t->client->name }}<div class="text-secondary small">{{ $t->client->client_number }}@if ($t->client->organization) &middot; {{ $t->client->organization->name }}@endif</div></td>
                             <td>{{ $t->department->name }}</td>
                             <td><x-status :value="$t->displayStatus()" /></td>
                             <td><x-priority :value="$t->priority" /></td>

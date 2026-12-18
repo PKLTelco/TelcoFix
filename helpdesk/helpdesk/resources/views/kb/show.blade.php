@@ -12,6 +12,15 @@
             </div>
             <div class="text-secondary small mb-4">Updated {{ $article->updated_at->diffForHumans() }}@if ($article->author) by {{ $article->author->name }}@endif @if ($staff)&middot; {{ number_format($article->views) }} {{ $article->views === 1 ? 'view' : 'views' }}@endif</div>
             <div class="kb-body">{{ $article->html() }}</div>
+            @if ($article->attachments->isNotEmpty())
+                <hr class="my-4">
+                <h2 class="h6">Attachments</h2>
+                <ul class="list-unstyled mb-0">
+                    @foreach ($article->attachments as $f)
+                        <li class="mb-1"><a class="text-decoration-none" href="{{ route('kb.attachments.download', $f) }}">&#128206; {{ $f->original_name }}</a> <span class="text-secondary small">({{ max(1, round($f->size / 1024)) }} KB)</span></li>
+                    @endforeach
+                </ul>
+            @endif
         </div></div>
 
         <div class="d-flex flex-wrap gap-2 mt-3">

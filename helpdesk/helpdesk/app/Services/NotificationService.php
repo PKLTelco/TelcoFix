@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\TicketNotification;
+use App\Models\Department;
 use App\Models\Entry;
 use App\Models\Ticket;
 use App\Models\User;
@@ -82,6 +83,48 @@ class NotificationService
             'A ticket is overdue',
             ["Ticket #{$ticket->id} from {$ticket->client->name} was due {$due} and is still waiting for a reply."],
             null, route('tickets.show', $ticket));
+    }
+
+    // A ticket was moved to another department: tell the client, and the agent who had it.
+    public function transferred(Ticket $ticket, Department $from, User $by, ?User $previousAssignee): void
+    {
+        $ticket->loadMissing(['client', 'department']);
+
+        $this->send([$ticket->client],
+            "[#{$ticket->id}] Moved to {$ticket->department->name}: {$ticket->subject}",
+            'Your ticket was moved',
+            ["Ticket #{$ticket->id} is now handled by the {$ticket->department->name} department (it was with {$from->name}).", 'You do not need to do anything.'],
+            null, route('my.tickets.show', $ticket), 'View my ticket');
+
+        // The new assignee already gets the "assigned to you" email. The previous one is told it left their hands.
+        if ($previousAssignee && $previousAssignee->id != $by->id && $previousAssignee->id != $ticket->assignee_id) {
+            $this->send([$previousAssignee],
+                "[#{$ticket->id}] Transferred away: {$ticket->subject}",
+                'A ticket you were handling was transferred',
+                ["{$by->name} transferred ticket #{$ticket->id} from {$from->name} to {$ticket->department->name}."],
+                null, route('tickets.index'), 'Open the ticket list');
+        }
+    }
+
+    // Two tickets from the same client were combined: tell the client, and the agent of the ticket that stays open.
+    public function merged(Ticket $source, Ticket $target, User $by): void
+    {
+        $source->loadMissing('client');
+        $target->loadMissing('assignee');
+
+        $this->send([$source->client],
+            "[#{$source->id}] Merged into #{$target->id}: {$source->subject}",
+            'Your two tickets were combined',
+            ["Ticket #{$source->id} (\"{$source->subject}\") was merged into ticket #{$target->id} because they were about the same thing.", "Please continue the conversation in ticket #{$target->id}."],
+            null, route('my.tickets.show', $target), "Open ticket #{$target->id}");
+
+        if ($target->assignee && $target->assignee->id != $by->id) {
+            $this->send([$target->assignee],
+                "[#{$target->id}] Ticket #{$source->id} was merged into yours",
+                'A ticket was merged into one of yours',
+                ["{$by->name} merged ticket #{$source->id} (\"{$source->subject}\") into ticket #{$target->id}. Its messages are now in this ticket."],
+                null, route('tickets.show', $target));
+        }
     }
 
     // The ticket was closed automatically because the client did not reply.

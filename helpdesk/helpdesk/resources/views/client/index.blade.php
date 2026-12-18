@@ -16,6 +16,8 @@
     @endforeach
 </ul>
 
+<div class="row g-4">
+<div class="col-xl-9">
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -37,5 +39,10 @@
             </tbody>
         </table>
     </div>
+</div>
+</div>
+<div class="col-xl-3">
+    @include('partials.support-hours')
+</div>
 </div>
 @endsection

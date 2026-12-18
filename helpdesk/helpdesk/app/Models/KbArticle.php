@@ -6,6 +6,8 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
@@ -16,6 +18,19 @@ class KbArticle extends Model
     protected function casts(): array
     {
         return ['is_published' => 'boolean'];
+    }
+
+    // Delete the stored files when an article is deleted (the database rows go with it automatically).
+    protected static function booted(): void
+    {
+        static::deleting(function (KbArticle $article) {
+            $article->attachments->each(fn (KbAttachment $file) => Storage::disk('local')->delete($file->path));
+        });
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(KbAttachment::class)->orderBy('id');
     }
 
     public function category(): BelongsTo

@@ -4,6 +4,13 @@ return [
     // Used only when a ticket has no SLA plan at all (see Settings > SLA plans).
     'sla_hours' => (int) env('HELPDESK_SLA_HOURS', 24),
 
+    // Organizations (offices). When a client belongs to an organization, new tickets go to an agent of the same
+    // organization first (if the department has one), then to any agent of the department.
+    'prefer_same_office' => (bool) env('HELPDESK_PREFER_SAME_OFFICE', true),
+    // Stricter: an agent who belongs to an organization only sees tickets of that organization's clients
+    // (plus tickets assigned to them). Agents without an organization still see their whole departments.
+    'office_isolation' => (bool) env('HELPDESK_OFFICE_ISOLATION', false),
+
     // Answered tickets the client never replies to are closed after this many days (0 = never).
     // Run `php artisan helpdesk:auto-close` on a schedule for this to take effect.
     'auto_close_days' => (int) env('HELPDESK_AUTO_CLOSE_DAYS', 7),
@@ -49,6 +56,7 @@ return [
         ['label' => 'Dashboard',     'route' => 'dashboard',            'active' => 'dashboard',       'access' => 'staff'],
         ['label' => 'Tickets',       'route' => 'tickets.index',        'active' => 'tickets.*',       'access' => 'staff'],
         ['label' => 'Clients',       'route' => 'clients.index',        'active' => 'clients.*',       'access' => 'staff'],
+        ['label' => 'Organizations',  'route' => 'organizations.index', 'active' => 'organizations.*', 'access' => 'staff'],
         ['label' => 'Canned replies', 'route' => 'canned.index',        'active' => 'canned.*',        'access' => 'staff'],
         ['label' => 'Users',         'route' => 'users.index',          'active' => 'users.*',         'access' => 'admin'],
         ['label' => 'Settings',      'route' => 'settings.index',       'active' => ['settings.index', 'settings.departments.*', 'settings.topics.*', 'settings.sla.*', 'settings.hours.*', 'settings.holidays.*'], 'access' => 'admin'],

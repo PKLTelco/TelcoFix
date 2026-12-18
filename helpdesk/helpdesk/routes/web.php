@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FormFieldController;
 use App\Http\Controllers\KbController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TicketController;
@@ -66,6 +67,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->name('tickets.show');
         Route::post('/tickets/{ticket}/entries', [TicketController::class, 'reply'])->whereNumber('ticket')->name('tickets.reply');
         Route::patch('/tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->name('tickets.update');
+        Route::post('/tickets/{ticket}/merge', [TicketController::class, 'merge'])->whereNumber('ticket')->name('tickets.merge');
 
         // Canned replies: a shared library of saved answers
         Route::get('/canned', [CannedResponseController::class, 'index'])->name('canned.index');
@@ -73,12 +75,21 @@ Route::middleware('auth')->group(function () {
         Route::put('/canned/{canned}', [CannedResponseController::class, 'update'])->name('canned.update');
         Route::delete('/canned/{canned}', [CannedResponseController::class, 'destroy'])->name('canned.destroy');
 
+        // Organizations (companies or offices)
+        Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index');
+        Route::post('/organizations', [OrganizationController::class, 'store'])->name('organizations.store');
+        Route::get('/organizations/{organization}', [OrganizationController::class, 'show'])->name('organizations.show');
+        Route::put('/organizations/{organization}', [OrganizationController::class, 'update'])->name('organizations.update');
+        Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy'])->name('organizations.destroy');
+
         // Staff create and manage client accounts.
         Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
         Route::post('/clients', [ClientController::class, 'store'])->name('clients.store');
         Route::put('/clients/{user}/password', [ClientController::class, 'updatePassword'])->name('clients.password');
+        Route::put('/clients/{user}/organization', [ClientController::class, 'updateOrganization'])->name('clients.organization');
     });
 
+    Route::get('/kb/attachments/{attachment}', [KbController::class, 'download'])->name('kb.attachments.download');
     Route::get('/kb/{article}', [KbController::class, 'show'])->whereNumber('article')->name('kb.show');
 
     // ----- Admin only -----
@@ -86,6 +97,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}/departments', [UserController::class, 'updateDepartments'])->name('users.departments');
+        Route::put('/users/{user}/organization', [UserController::class, 'updateOrganization'])->name('users.organization');
         Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');

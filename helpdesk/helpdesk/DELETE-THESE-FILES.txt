@@ -9,5 +9,8 @@ resources/views/welcome.blade.php   (optional, it is Laravel's default page)
 
 Then follow "Updating an existing install" in README.md:
   php artisan migrate
-  php artisan db:seed --class=ExtrasSeeder
+  php artisan db:seed --class=ExtrasSeeder      (optional)
   php artisan optimize:clear
+
+Your existing clients and staff start with no organization.
+Create your offices on the Organizations page and set each person's organization.

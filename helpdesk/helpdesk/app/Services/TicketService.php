@@ -34,7 +34,7 @@ class TicketService
             // SLA plan: the help topic's plan, else the department's, else the default plan.
             $plan = $topic->slaPlan ?? $department->slaPlan ?? SlaPlan::where('is_default', true)->first();
 
-            $agent = $this->pickAgent($department);
+            $agent = $this->pickAgent($department, $client);
             $ticket = new Ticket([
                 'subject' => $subject,
                 'client_id' => $client->id,
@@ -74,14 +74,57 @@ class TicketService
     }
 
     // Automatic assignment: the agent in the department with the fewest open tickets.
-    public function pickAgent(Department $department): ?User
+    // If the client belongs to an organization (office), an agent of that same office is preferred.
+    public function pickAgent(Department $department, ?User $client = null): ?User
     {
-        return $department->users()
+        $agents = fn () => $department->users()
             ->where('users.role', 'agent')
             ->withCount(['assignedTickets as open_load' => fn ($q) => $q->whereIn('status', ['open', 'answered'])])
             ->orderBy('open_load')
-            ->orderBy('users.id')
-            ->first();
+            ->orderBy('users.id');
+
+        if (config('helpdesk.prefer_same_office') && $client?->organization_id) {
+            $local = $agents()->where('users.organization_id', $client->organization_id)->first();
+            if ($local) {
+                return $local;
+            }
+        }
+
+        return $agents()->first();
+    }
+
+    // Merges a duplicate ticket ($source) into $target. Both must belong to the same client (checked by the caller).
+    // The messages and their files move to the target, the source is closed and points at the target.
+    public function merge(Ticket $source, Ticket $target, User $by): void
+    {
+        DB::transaction(function () use ($source, $target, $by) {
+            $sourceWasOpen = $source->status === 'open';
+
+            $entryIds = Entry::where('ticket_id', $source->id)->pluck('id');
+            Entry::where('ticket_id', $source->id)->update(['ticket_id' => $target->id]);
+            // Files that came with a message move too. Files from the original form stay with the closed ticket.
+            Attachment::where('ticket_id', $source->id)->whereIn('entry_id', $entryIds)->update(['ticket_id' => $target->id]);
+
+            $target->entries()->create([
+                'type' => 'note',
+                'author' => 'System',
+                'body' => "Ticket #{$source->id} (\"{$source->subject}\") was merged into this ticket by {$by->name}. Its messages are included in this conversation.",
+            ]);
+
+            $source->merged_into_id = $target->id;
+            $source->applyStatus('closed');
+            $source->save();
+            $source->logEvent('merged', "Merged into ticket #{$target->id}", $by);
+            $target->logEvent('merged', "Ticket #{$source->id} was merged into this ticket", $by);
+
+            // An open request now sits in the target, so the target must be open to be answered.
+            if ($sourceWasOpen && $target->status !== 'open') {
+                $target->applyStatus('open');
+                $target->resetDue();
+                $target->save();
+                $target->logEvent('status', 'Reopened because an open ticket was merged into it', $by);
+            }
+        });
     }
 
     // Saves an uploaded file in storage/app (private) and records it.

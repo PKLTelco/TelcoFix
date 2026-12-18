@@ -2,17 +2,27 @@
 @section('title', 'Users')
 @section('content')
 <h1 class="h4">Staff</h1>
-<p class="text-secondary">New tickets in a department are assigned automatically to the agent of that department who has the fewest open tickets. Admins can see every department but are not auto-assigned.</p>
+<p class="text-secondary">New tickets in a department are assigned automatically to the agent of that department who has the fewest open tickets (preferring an agent from the client's own office). Admins can see every department but are not auto-assigned.</p>
 @if ($errors->has('delete'))<div class="alert alert-danger py-2" role="alert">{{ $errors->first('delete') }}</div>@endif
 
 <div class="card mb-4">
     <div class="table-responsive">
         <table class="table align-middle mb-0">
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Departments</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Office</th><th>Departments</th><th></th></tr></thead>
             <tbody>
             @foreach ($staff as $s)
                 <tr>
                     <td>{{ $s->name }}</td><td>{{ $s->email }}</td><td>{{ ucfirst($s->role) }}</td>
+                    <td>
+                        <form class="input-group input-group-sm" style="min-width:200px" method="POST" action="{{ route('users.organization', $s) }}">
+                            @csrf @method('PUT')
+                            <select class="form-select" name="organization_id" aria-label="Office for {{ $s->name }}">
+                                <option value="">None</option>
+                                @foreach ($organizations as $o)<option value="{{ $o->id }}" @selected($s->organization_id == $o->id)>{{ $o->name }}</option>@endforeach
+                            </select>
+                            <button class="btn btn-outline-secondary" type="submit">Save</button>
+                        </form>
+                    </td>
                     <td>
                         @if ($s->isAdmin())
                             <span class="text-secondary">All departments</span>
@@ -50,6 +60,8 @@
             <div class="col-md-6"><label for="role" class="form-label">Role</label>
                 <select id="role" name="role" class="form-select"><option value="agent">Agent</option><option value="admin">Admin</option></select></div>
             <div class="col-md-6"><label for="password" class="form-label">Temporary password (8+ characters)</label><input id="password" name="password" type="password" minlength="8" class="form-control" required autocomplete="new-password"></div>
+            <div class="col-md-6"><label for="organization_id" class="form-label">Office / organization <span class="text-secondary fw-normal">(optional)</span></label>
+                <select id="organization_id" name="organization_id" class="form-select"><option value="">None</option>@foreach ($organizations as $o)<option value="{{ $o->id }}" @selected(old('organization_id') == $o->id)>{{ $o->name }}</option>@endforeach</select></div>
             <div class="col-12"><div class="form-label">Departments (for agents)</div>
                 <div class="d-flex flex-wrap gap-3">
                     @foreach ($departments as $d)

@@ -176,6 +176,7 @@ class HelpdeskTest extends TestCase
 
     public function test_new_tickets_go_to_the_agent_with_the_fewest_open_tickets(): void
     {
+        config(['helpdesk.prefer_same_office' => false]); // this test is about the workload rule alone
         // Billing agents: Dewi has 1 open ticket, Agus has 2 (one open, one answered).
         $this->actingAsEmail('rizky@example.com')->post('/my/tickets', ['topic_id' => $this->topic('Billing question')->id, 'subject' => 'First', 'message' => 'm']);
         $this->assertSame('dewi@example.com', Ticket::where('subject', 'First')->firstOrFail()->assignee->email);
