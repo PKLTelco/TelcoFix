@@ -1,37 +1,42 @@
 @extends('layouts.app')
 @section('title', 'Users')
 @section('content')
-<div class="wrap"><div class="main">
-    <h1 style="font-size:22px">Staff</h1>
-    <p class="mut" style="margin:0">New tickets in a department are assigned automatically to the agent of that department who has the fewest open tickets. Admins can see every department but are not auto-assigned.</p>
-    @if ($errors->has('delete'))<div class="err" role="alert">{{ $errors->first('delete') }}</div>@endif
+@include('partials.section-tabs', ['tabs' => [['Staff', 'users.index', ['users.index']], ['Add a staff member', 'users.create', ['users.create']]]])
+<h1 class="h4">Staff</h1>
+<p class="text-secondary">New tickets in a department go automatically to the agent of that department with the fewest open tickets, preferring an agent from the client's own office.</p>
+@if ($errors->has('delete'))<div class="alert alert-danger py-2" role="alert">{{ $errors->first('delete') }}</div>@endif
 
-    <div class="card np scroll">
-        <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Departments</th><th></th></tr></thead>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Office</th><th>Departments</th><th></th></tr></thead>
             <tbody>
             @foreach ($staff as $s)
                 <tr>
                     <td>{{ $s->name }}</td><td>{{ $s->email }}</td><td>{{ ucfirst($s->role) }}</td>
                     <td>
-                        @if ($s->isAdmin())
-                            <span class="mut">All departments</span>
-                        @else
-                            <form method="POST" action="{{ route('users.departments', $s) }}" class="row">
-                                @csrf @method('PUT')
-                                <div class="checks">
-                                    @foreach ($departments as $d)
-                                        <label class="inline"><input type="checkbox" name="departments[]" value="{{ $d->id }}" @checked($s->departments->contains('id', $d->id))> {{ $d->name }}</label>
-                                    @endforeach
-                                </div>
-                                <button class="btn alt small" type="submit">Save</button>
-                            </form>
-                        @endif
+                        <form class="input-group input-group-sm" style="min-width:200px" method="POST" action="{{ route('users.organization', $s) }}">
+                            @csrf @method('PUT')
+                            <select class="form-select" name="organization_id" aria-label="Office for {{ $s->name }}">
+                                <option value="">None</option>
+                                @foreach ($organizations as $o)<option value="{{ $o->id }}" @selected($s->organization_id == $o->id)>{{ $o->name }}</option>@endforeach
+                            </select>
+                            <button class="btn btn-outline-secondary" type="submit">Save</button>
+                        </form>
                     </td>
                     <td>
+                        @if ($s->isAdmin())
+                            <span class="text-secondary">All departments</span>
+                        @else
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dept{{ $s->id }}">
+                                Departments ({{ $s->departments->count() }})
+                            </button>
+                        @endif
+                    </td>
+                    <td class="text-end">
                         @if ($s->id != auth()->id())
                             <form method="POST" action="{{ route('users.destroy', $s) }}" onsubmit="return confirm('Remove this staff member? Their assigned tickets become unassigned.')">
-                                @csrf @method('DELETE')<button class="btn alt small" type="submit">Remove</button>
+                                @csrf @method('DELETE')<button class="btn btn-sm btn-outline-secondary" type="submit">Remove</button>
                             </form>
                         @endif
                     </td>
@@ -40,28 +45,31 @@
             </tbody>
         </table>
     </div>
+</div>
 
-    <form class="card form" method="POST" action="{{ route('users.store') }}">
-        @csrf
-        <h2 style="font-size:18px">Add a staff member</h2>
-        <div class="row" style="align-items:flex-start">
-            <div class="grow"><label for="name">Full name</label><input id="name" name="name" value="{{ old('name') }}" required></div>
-            <div class="grow"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ old('email') }}" required></div>
+@foreach ($staff as $s)
+    @unless ($s->isAdmin())
+        <div class="modal fade" id="dept{{ $s->id }}" tabindex="-1" aria-labelledby="deptLabel{{ $s->id }}" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-scrollable">
+                <form class="modal-content" method="POST" action="{{ route('users.departments', $s) }}">
+                    @csrf @method('PUT')
+                    <div class="modal-header">
+                        <h2 class="modal-title h6" id="deptLabel{{ $s->id }}">Departments for {{ $s->name }}</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        @foreach ($departments as $d)
+                            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="m{{ $s->id }}d{{ $d->id }}" name="departments[]" value="{{ $d->id }}" @checked($s->departments->contains('id', $d->id))><label class="form-check-label text-break" for="m{{ $s->id }}d{{ $d->id }}">{{ $d->name }}</label></div>
+                        @endforeach
+                        @if ($departments->isEmpty())<p class="text-secondary mb-0">There are no departments yet.</p>@endif
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save departments</button>
+                    </div>
+                </form>
+            </div>
         </div>
-        <div class="row" style="align-items:flex-start">
-            <div class="grow"><label for="role">Role</label>
-                <select id="role" name="role"><option value="agent">Agent</option><option value="admin">Admin</option></select></div>
-            <div class="grow"><label for="password">Temporary password (8+ characters)</label><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
-        </div>
-        <div><label>Departments (for agents)</label>
-            <div class="checks">
-                @foreach ($departments as $d)
-                    <label class="inline"><input type="checkbox" name="departments[]" value="{{ $d->id }}"> {{ $d->name }}</label>
-                @endforeach
-            </div></div>
-        @if (! $errors->has('delete')) @include('partials.error') @endif
-        <div><button class="btn" type="submit">Add staff member</button></div>
-    </form>
-
-</div></div>
+    @endunless
+@endforeach
 @endsection

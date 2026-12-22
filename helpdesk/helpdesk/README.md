@@ -10,6 +10,7 @@ An osTicket-style ticketing system for Laravel 11 or 12.
 - **Knowledgebase**: staff (admins and agents) write, edit, categorise and delete articles in Markdown, with drafts; everyone signed in can read and search the published ones. Articles can have files attached (manuals, forms, PDFs).
 - **Dashboard**: workload, overdue and unassigned tickets, average first-response and closing times, client satisfaction, tickets per day, per department, per priority, and agent workload (admins).
 - **Organizations** (companies or offices): clients and staff can each belong to one. Tickets can be filtered by it, and new tickets prefer an agent from the client's own office.
+- **Merging** duplicate tickets, **emails** when a ticket is transferred or merged, and the **support hours** and an expected reply time shown to clients.
 - **Canned replies**, **ticket priority**, an **activity history** on every ticket, **department transfer**, **client ratings** on closed tickets, **auto-closing** of tickets the client never answers, and **CSV export** of any ticket list.
 - **Database**: MySQL, set up for XAMPP.
 

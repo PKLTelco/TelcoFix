@@ -7,7 +7,14 @@ An osTicket-style ticketing system for Laravel 11 or 12.
 - **Forms are configurable**: on the Forms page an admin picks a form from a list (one per help topic, plus "All help topics") and edits it on its own page. Fields can be text, long text, list (dropdown) or file upload.
 - **SLA plans**: admins define plans (hours until due) and attach them to departments or help topics. A plan can count every hour or **business hours only** (with a weekly schedule and holidays). Open tickets past their due time show as Overdue.
 - **Email notifications**: clients and staff are emailed about new tickets, replies, assignments and overdue tickets.
+- **Knowledgebase**: staff (admins and agents) write, edit, categorise and delete articles in Markdown, with drafts; everyone signed in can read and search the published ones. Articles can have files attached (manuals, forms, PDFs).
+- **Dashboard**: workload, overdue and unassigned tickets, average first-response and closing times, client satisfaction, tickets per day, per department, per priority, and agent workload (admins).
+- **Organizations** (companies or offices): clients and staff can each belong to one. Tickets can be filtered by it, and new tickets prefer an agent from the client's own office.
+- **Merging** duplicate tickets, **emails** when a ticket is transferred or merged, and the **support hours** and an expected reply time shown to clients.
+- **Canned replies**, **ticket priority**, an **activity history** on every ticket, **department transfer**, **client ratings** on closed tickets, **auto-closing** of tickets the client never answers, and **CSV export** of any ticket list.
 - **Database**: MySQL, set up for XAMPP.
+
+The interface uses **Bootstrap 5.3** (included in `public/vendor/bootstrap`, so there is nothing to install and no Node.js or build step) with a colour theme you can change from `.env` or `config/helpdesk.php`.
 
 This folder is an **overlay**: it contains only the files you add to a fresh Laravel project.
 
@@ -92,6 +99,13 @@ Change the staff passwords from your name in the top bar. To add more clients, s
 | `app/Http/Controllers/TicketController.php` | Staff: queues, ticket page, replies, assignment |
 | `app/Http/Controllers/UserController.php` | Admin: staff accounts and agent departments |
 | `app/Http/Controllers/ClientController.php` | Staff: create client accounts, reset client passwords |
+| `app/Http/Controllers/KbController.php` | Knowledgebase: read, search, and (staff) articles and categories |
+| `app/Http/Controllers/DashboardController.php` | The dashboard numbers |
+| `app/Http/Controllers/OrganizationController.php` | Organizations (companies and offices) |
+| `app/Http/Controllers/CannedResponseController.php` | Canned replies |
+| `app/Console/Commands/AutoCloseTickets.php` | `helpdesk:auto-close` |
+| `database/seeders/ExtrasSeeder.php` | Starter knowledgebase articles and canned replies |
+| `tests/Feature/*` | Automated tests (`php artisan test`) |
 | `app/Http/Controllers/SettingsController.php` | Admin: SLA plans, departments, help topics |
 | `app/Http/Controllers/FormFieldController.php` | Admin: pick a form, edit its fields |
 | `app/Services/BusinessHours.php` | Adds working hours to a start time (skips nights, closed days, holidays) |
@@ -104,11 +118,44 @@ Change the staff passwords from your name in the top bar. To add more clients, s
 | `database/seeders/DatabaseSeeder.php` | First-run users, departments, SLA plans, fields, demo tickets |
 | `config/helpdesk.php` | Upload limits, fallback SLA hours, top-bar sections |
 | `resources/views/*` | The screens (Blade templates) |
-| `public/css/helpdesk.css` | Look and feel; colours are variables at the top |
+| `public/css/helpdesk.css` | Theme on top of Bootstrap (colours come from the config) |
+| `public/vendor/bootstrap/*` | Bootstrap 5.3 (CSS and JS), included so no install is needed |
+| `app/Support/Theme.php` | Reads the theme colours from the config |
+| `resources/views/components/status.blade.php` | The coloured status badge (`<x-status :value="..." />`) |
+
+## Changing the name, logo and tab icon
+
+- **Site name:** set `APP_NAME` in `.env`. Use quotes if it has spaces: `APP_NAME="Acme Support"`. It appears in the top bar, the browser tab title (for example "Tickets | Acme Support") and the emails.
+- **Logo in the top bar:** copy your image into the `public` folder (for example `public/images/logo.png`) and set `HELPDESK_LOGO=images/logo.png` in `.env`. A logo about 30 pixels tall on a transparent background works best, because the bar is dark.
+- **Browser tab icon:** replace `public/favicon.ico` with your own file (keep the same name), or put another file in `public` and set `HELPDESK_FAVICON=my-icon.png`.
+
+After changing `.env`, run `php artisan config:clear` and refresh. If the tab still shows the old icon, hard-refresh with `Ctrl+F5` because browsers cache icons.
+
+## Changing the colours and look
+
+The whole interface takes its colours from one place: the `theme` section of `config/helpdesk.php`. The quickest way is a preset in `.env`:
+
+```
+HELPDESK_THEME=red
+```
+
+Presets: `blue` (default), `red`, `green`, `purple`, `orange`, `slate`. Run `php artisan config:clear` and refresh.
+
+For your own colours, set any of these in `.env` (six-digit hex values; leave out any you do not want to change):
+
+```
+HELPDESK_PRIMARY=#C0392B      # buttons, links, highlights
+HELPDESK_NAVBAR=#3B1210       # top bar
+HELPDESK_BACKGROUND=#F8F5F5   # page background
+```
+
+To add a preset, add another line to `presets` in `config/helpdesk.php`. Pick a primary colour dark enough for white button text. The status badges (open, overdue, answered, closed) and the emails follow the theme too. The name shown in the top bar is `APP_NAME` in `.env`.
+
+The theme works by writing three CSS variables into every page (`app/Support/Theme.php`), which `public/css/helpdesk.css` maps onto Bootstrap's own colour variables. To change spacing, fonts or anything else, edit `public/css/helpdesk.css`, or use any Bootstrap class in the views.
 
 ## Common edits
 
-**Colours.** Edit `--nav` and `--acc` at the top of `public/css/helpdesk.css`.
+**Colours.** See "Changing the colours and look" above.
 
 **Upload limits and allowed file types.** Set `HELPDESK_MAX_UPLOAD_KB` and `HELPDESK_ALLOWED_FILES` in `.env`, or edit `config/helpdesk.php`. XAMPP's PHP also has its own limits (`upload_max_filesize` and `post_max_size` in `php.ini`).
 
@@ -145,11 +192,69 @@ To set up a new IT department:
 3. **Users**: tick IT for the agents who work in it.
 4. **Forms** tab: open "IT department" (or the topic) and add fields.
 
+## Knowledgebase
+
+Open **Knowledgebase** in the top bar.
+
+- **Everyone signed in** can browse by category, search, and read published articles. Clients see a "Still need help? Open a ticket" button on each article.
+- **Staff (admins and agents)** also see **New article** and **Categories** buttons, and **Edit** / **Delete** on each article. Drafts (untick "Published") are visible only to staff and marked "Draft".
+- Articles are written in **Markdown**: `## Heading`, `**bold**`, `- list`, `1. step`, `[text](https://link)`. Raw HTML and unsafe links are removed, so an article can never run a script.
+- **Categories** group the list. Deleting a category keeps its articles; they move to "Other articles". Use the Sort number to order categories.
+- Staff see how many times each article was viewed.
+- **Attachments**: staff can attach up to 10 files to an article (same size and type limits as ticket files). Clients download them from the article. Files of a draft are visible only to staff. To remove a file, tick it on the edit form. Files are stored privately, and are deleted with the article.
+
+On an existing install, load the starter articles and canned replies once with `php artisan db:seed --class=ExtrasSeeder` (it does nothing if you already have some).
+
+## Dashboard, priority, history and more
+
+- **Dashboard** (staff): agents see their departments' numbers, admins see everything plus **Agent workload**. Averages use tickets opened in the last 30 days. "First response" is the first reply sent to the client (internal notes do not count).
+- **Priority**: Low, Normal, High or Urgent. Staff change it in the ticket's side panel and filter the queue by it. Clients cannot set it.
+- **Activity** (staff ticket page): who created, assigned, transferred, closed, reopened or re-prioritised the ticket, and when. Automatic actions show as "System".
+- **Transfer**: in the side panel choose another department. The ticket goes to that department's least busy agent. An agent who transfers a ticket out of their own departments is sent back to the queue, because they can no longer see it.
+- **Canned replies**: the **Canned replies** page holds saved answers that all staff share. On a ticket, "Insert a canned reply" fills the reply box. Placeholders such as `{client_name}`, `{ticket_id}`, `{subject}`, `{department}` and `{agent_name}` are filled in for that ticket.
+- **Ratings**: when a ticket is closed the client sees "How did we do?" (1 to 5 and an optional comment). Staff see it on the ticket, and the dashboard shows the average.
+- **CSV export**: **Export CSV** on the ticket list downloads exactly the list you are looking at (same queue, department, priority and search). Agents only get tickets they may see. Cells that start with `=`, `+`, `-` or `@` are neutralised so a spreadsheet cannot run them as formulas.
+- **Auto-close**: answered tickets the client has not replied to for `HELPDESK_AUTO_CLOSE_DAYS` days (default 7, `0` turns it off) are closed and the client is emailed. This needs a scheduled task, like the overdue emails:
+
+```
+php artisan helpdesk:auto-close
+```
+
+On Windows, run it once a day with the same `schtasks` pattern shown under "Email notifications", for example `/SC DAILY /ST 02:00 /TN "HelpDesk auto-close"` and `helpdesk:auto-close` at the end of the command.
+
+## Organizations (companies and offices)
+
+An organization is a company or an office. Open **Organizations** in the top bar (all staff) to add and edit them. Each organization has a page listing its clients, its staff and its tickets.
+
+- **Clients**: set the organization when you add a client, or change it later on the **Clients** page (each row has a selector). You can filter the Clients page by organization.
+- **Agents and admins**: an admin sets each staff member's office on the **Users** page. An agent belongs to one office.
+- **Tickets**: the ticket list can be filtered by organization, the search box also finds organization names, the ticket page shows the client's organization, and the CSV export has an Organization column.
+- **Auto-assignment prefers the same office**: when a client belongs to an organization, a new ticket goes to the least busy agent of that department who is in the **same organization**. If the department has no agent in that office, it goes to the least busy agent of the department as before. Turn this off with `HELPDESK_PREFER_SAME_OFFICE=false` in `.env`.
+- **Office isolation (optional, off by default)**: set `HELPDESK_OFFICE_ISOLATION=true` in `.env`. Then an agent who belongs to an office only sees tickets of that office's clients (inside their departments), plus tickets assigned to them. Agents with no office, and admins, are not restricted. A client with no organization is not visible to an agent who has an office.
+- Deleting an organization keeps its clients and staff; they simply have no organization afterwards.
+
+## Merging tickets, transfers and what clients see
+
+- **Merge** (staff ticket page, "Merge into ticket"): enter the number of another ticket **from the same client**. The duplicate's messages (and the files that came with them) move into that ticket in date order, the duplicate is closed and points at it, and both tickets get a line in their Activity. If the duplicate was still open, the target is reopened so it gets answered. Nobody can reply to a merged ticket; they are sent to the other one. You can only merge into tickets you are allowed to see.
+- **Emails**: a merge emails the client ("your two tickets were combined") and the agent of the ticket that stays open. A **transfer** to another department emails the client and the agent who had the ticket, while the new agent gets the usual "assigned to you" email. The person who performs the action is never emailed about it.
+- **Support hours for clients**: the client pages show the support hours from Settings > Business hours, whether you are open right now (or when you reopen), and the next holidays. The card is hidden if no day is open.
+- **Expected reply time**: on the new-ticket form, choosing a help topic shows "We aim to reply by ..." worked out from that topic's SLA plan (using business hours if the plan counts them).
+
+## Tests
+
+The project includes automated tests for every feature above and for the earlier ones (sign-in and roles, ticket creation, auto-assignment, SLA and business hours, forms, email, uploads, and so on). Run them any time you change something:
+
+```
+php artisan test
+```
+
+They use a temporary in-memory SQLite database and never touch your real data. If they fail to start, enable `extension=pdo_sqlite` and `extension=sqlite3` in `php.ini`.
+
 ## Business-hours SLAs
 
 Open **Settings** and choose the **Business hours** tab. Set which days are open and the opening and closing times (the default is Monday to Friday, 09:00 to 17:00), and add holidays. Then, on the **SLA plans** tab, use **Count business hours** on any plan.
 
-A business-hours plan of 8 hours opened at 16:00 on Friday is due at 15:00 on Monday (1 hour on Friday plus 7 hours on Monday), because nights and weekends do not count. Plans set to "Every hour" count the clock around the clock. A ticket keeps the due time it got when it was created (or last reopened); changing a plan or the schedule only affects tickets created afterwards.
+A business-hours plan of 8 hours opened at 16:00 on Friday is due at 16:00 on Monday (1 hour on Friday plus 7 hours from 09:00 on Monday), because nights and weekends do not count. Plans set to "Every hour" count the clock around the clock. A ticket keeps the due time it got when it was created (or last reopened); changing a plan or the schedule only affects tickets created afterwards.
 
 Times use `APP_TIMEZONE` from `.env`.
 
@@ -200,14 +305,23 @@ schtasks /Create /SC MINUTE /MO 5 /TN "HelpDesk overdue" /TR "\"C:\xampp\php\php
 
 ## Updating an existing install
 
-1. Copy this folder's files over your project and overwrite.
-2. Delete these files if they exist (they were replaced): `resources/views/settings.blade.php` and `resources/views/forms.blade.php`.
-3. Run the new migrations. They only add tables and columns and keep your data:
+This package contains **everything added since the version you uploaded**, so you can copy it over whether or not you applied the earlier update.
+
+1. Copy this folder's contents over your project and overwrite. Your `.env` is not part of it, so your settings, theme and logo stay.
+2. Delete these old files, which earlier updates replaced and nothing uses any more (if they exist):
+   `resources/views/kb.blade.php`, `resources/views/forms.blade.php`, `resources/views/portal.blade.php`, `resources/views/register.blade.php`, `resources/views/settings.blade.php`, `resources/views/welcome.blade.php`.
+3. Run the new migrations. They only add tables and columns, keep all your data, and fill in the new first-response and closed times for tickets you already have:
    ```
    php artisan migrate
    ```
-4. Run `php artisan view:clear`, `php artisan route:clear` and `php artisan config:clear`, then refresh.
+4. Load the starter knowledgebase articles and canned replies (optional, safe to repeat):
+   ```
+   php artisan db:seed --class=ExtrasSeeder
+   ```
+5. Run `php artisan optimize:clear`, then refresh. Optionally run `php artisan test` to check everything.
+
+Your existing clients and staff start with **no organization**. Create your offices on the Organizations page, then set each person's organization (clients on the Clients page, staff on the Users page).
 
 ## If the page looks small in a browser
 
-The layout scales up on large screens. If Edge still looks smaller than Chrome, the browser zoom is probably below 100%: press `Ctrl+0` to reset it.
+If one browser looks smaller than another, its zoom is probably below 100%: press `Ctrl+0` to reset it.

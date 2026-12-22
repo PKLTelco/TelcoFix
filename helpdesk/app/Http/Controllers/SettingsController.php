@@ -7,7 +7,11 @@ use App\Models\Department;
 use App\Models\FormField;
 use App\Models\Holiday;
 use App\Models\SlaPlan;
+use App\Models\Ticket;
 use App\Models\Topic;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -23,12 +27,26 @@ class SettingsController extends Controller
     public function departmentsIndex()
     {
         $fields = FormField::all();
+        $deptCounts = $fields->whereNotNull('department_id')->countBy('department_id');
+        $topicCounts = $fields->whereNotNull('topic_id')->countBy('topic_id');
+        $departments = Department::with(['topics' => fn ($q) => $q->orderBy('name'), 'users'])->withCount('tickets')->orderBy('name')->get();
+
+        // Total fields each form shows: all-topic fields + its department's + its own.
+        $formTotals = [];
+        foreach ($departments as $d) {
+            foreach ($d->topics as $t) {
+                $formTotals['topic-'.$t->id] = $topicCounts[$t->id] ?? 0;
+            }
+        }
+
+        // The dropdown picks which department is shown (the first one when none is chosen).
+        $selected = $departments->firstWhere('id', (int) request('dept', 0)) ?? $departments->first();
 
         return view('settings.departments', [
+            'selected' => $selected,
             'plans' => SlaPlan::orderBy('grace_hours')->get(),
-            'departments' => Department::with(['topics' => fn ($q) => $q->orderBy('name'), 'users'])->withCount('tickets')->orderBy('name')->get(),
-            'deptCounts' => $fields->whereNotNull('department_id')->countBy('department_id'),
-            'topicCounts' => $fields->whereNotNull('topic_id')->countBy('topic_id'),
+            'departments' => $departments,
+            'formTotals' => $formTotals,
         ]);
     }
 
@@ -37,7 +55,13 @@ class SettingsController extends Controller
         $deptId = (int) $request->query('department', 0);
         $fields = FormField::all();
 
+        // Dropdown of every topic, grouped by department. The chosen one (or the first) is shown.
+        $allTopics = Topic::with('department')->orderBy('name')->get();
+        $selectedTopic = $allTopics->firstWhere('id', (int) request('topic', 0)) ?? $allTopics->first();
+
         return view('settings.topics', [
+            'allTopics' => $allTopics,
+            'selectedTopic' => $selectedTopic,
             'deptId' => $deptId,
             'plans' => SlaPlan::orderBy('grace_hours')->get(),
             'departments' => Department::orderBy('name')->get(),
@@ -45,7 +69,6 @@ class SettingsController extends Controller
                 ->when($deptId > 0, fn ($q) => $q->where('department_id', $deptId))
                 ->orderBy('name')->get(),
             // A topic's form = fields for everything + its department's fields + its own fields.
-            'allCount' => $fields->whereNull('topic_id')->whereNull('department_id')->count(),
             'deptCounts' => $fields->whereNotNull('department_id')->countBy('department_id'),
             'topicCounts' => $fields->whereNotNull('topic_id')->countBy('topic_id'),
         ]);
@@ -66,6 +89,11 @@ class SettingsController extends Controller
 
     /* ---- SLA plans ---- */
 
+    public function slaCreate()
+    {
+        return view('settings.sla-create');
+    }
+
     public function storeSla(Request $request)
     {
         $data = $request->validate([
@@ -78,7 +106,7 @@ class SettingsController extends Controller
         }
         SlaPlan::create($data + ['is_default' => $isDefault, 'use_business_hours' => $request->boolean('use_business_hours')]);
 
-        return back()->with('success', 'SLA plan added.');
+        return redirect()->route('settings.sla.index')->with('success', 'SLA plan added.');
     }
 
     // Switch a plan between calendar hours and business hours. Existing tickets keep their due time.
@@ -182,14 +210,47 @@ class SettingsController extends Controller
         return back()->with('success', 'Department saved.');
     }
 
-    public function destroyDepartment(Department $department)
+    // Removing a department: its tickets and help topics either move to another department, or are deleted.
+    public function destroyDepartment(Request $request, Department $department)
     {
-        if ($department->tickets()->exists() || $department->topics()->exists()) {
-            return back()->withErrors(['delete' => 'Remove its help topics first. A department that has tickets cannot be deleted.']);
+        $data = $request->validate([
+            'mode' => ['nullable', 'in:move,delete'],
+            'move_to' => ['nullable', 'integer', 'exists:departments,id'],
+            'confirm' => ['accepted'],
+        ]);
+        $deleting = ($data['mode'] ?? 'move') === 'delete';
+        $tickets = $department->tickets()->get();
+        $target = null;
+        if (! $deleting && ($tickets->isNotEmpty() || $department->topics()->exists())) {
+            $target = isset($data['move_to']) ? Department::find($data['move_to']) : null;
+            if (! $target || $target->id === $department->id) {
+                return back()->withErrors(['delete' => "Choose another department to move the tickets and help topics of {$department->name} to."]);
+            }
         }
-        $department->delete();
 
-        return back()->with('success', 'Department removed.');
+        DB::transaction(function () use ($request, $department, $target, $tickets, $deleting) {
+            if ($deleting) {
+                foreach ($tickets as $ticket) {
+                    $this->purgeTicket($ticket);
+                }
+                foreach ($department->topics()->get() as $topic) {
+                    $topic->delete();
+                }
+            } elseif ($target) {
+                $department->topics()->update(['department_id' => $target->id]);
+                foreach ($tickets as $ticket) {
+                    $ticket->department_id = $target->id;
+                    $this->keepAssigneeIfEligible($ticket, $target);
+                    $ticket->save();
+                    $ticket->logEvent('transferred', "Moved from {$department->name} to {$target->name} (department removed)", $request->user());
+                }
+            }
+            $department->delete();
+        });
+
+        $note = $deleting ? ' Its tickets and help topics were deleted.' : ($target ? " Its tickets and help topics moved to {$target->name}." : '');
+
+        return redirect()->route('settings.departments.index')->with('success', "{$department->name} was removed.{$note}");
     }
 
     /* ---- Help topics ---- */
@@ -201,6 +262,7 @@ class SettingsController extends Controller
             'department_id' => ['required', 'exists:departments,id'],
             'sla_plan_id' => ['nullable', 'exists:sla_plans,id'],
         ]);
+        $data['priority'] = $request->validate(['priority' => ['required', 'in:'.implode(',', array_keys(Ticket::PRIORITIES))]])['priority'];
         Topic::create($data);
 
         return back()->with('success', 'Help topic added.');
@@ -213,18 +275,77 @@ class SettingsController extends Controller
             'department_id' => ['required', 'exists:departments,id'],
             'sla_plan_id' => ['nullable', 'exists:sla_plans,id'],
         ]);
+        $data['priority'] = $request->validate(['priority' => ['required', 'in:'.implode(',', array_keys(Ticket::PRIORITIES))]])['priority'];
+        $data['show_subject'] = $request->boolean('show_subject');
+        $data['show_message'] = $request->boolean('show_message');
         $topic->update($data); // new tickets for this topic go to the chosen department; existing tickets stay where they are
 
         return back()->with('success', 'Help topic saved.');
     }
 
-    public function destroyTopic(Topic $topic)
+    // Removing a help topic: its tickets either move to another topic, or are deleted. Its form questions go too.
+    public function destroyTopic(Request $request, Topic $topic)
     {
-        if ($topic->tickets()->exists()) {
-            return back()->withErrors(['delete' => 'This help topic has tickets, so it cannot be deleted.']);
+        $data = $request->validate([
+            'mode' => ['nullable', 'in:move,delete'],
+            'move_to' => ['nullable', 'integer', 'exists:topics,id'],
+            'confirm' => ['accepted'],
+        ]);
+        $deleting = ($data['mode'] ?? 'move') === 'delete';
+        $tickets = $topic->tickets()->get();
+        $target = null;
+        if (! $deleting && $tickets->isNotEmpty()) {
+            $target = isset($data['move_to']) ? Topic::with('department')->find($data['move_to']) : null;
+            if (! $target || $target->id === $topic->id) {
+                return back()->withErrors(['delete' => "Choose another help topic to move the tickets of {$topic->name} to."]);
+            }
         }
-        $topic->delete();
 
-        return back()->with('success', 'Help topic removed.');
+        DB::transaction(function () use ($request, $topic, $target, $tickets, $deleting) {
+            if ($deleting) {
+                foreach ($tickets as $ticket) {
+                    $this->purgeTicket($ticket);
+                }
+            } elseif ($target) {
+                foreach ($tickets as $ticket) {
+                    $ticket->topic_id = $target->id;
+                    $ticket->department_id = $target->department_id;
+                    $this->keepAssigneeIfEligible($ticket, $target->department);
+                    $ticket->save();
+                    $ticket->logEvent('transferred', "Moved from help topic {$topic->name} to {$target->name} (topic removed)", $request->user());
+                }
+            }
+            $topic->delete();
+        });
+
+        $note = $deleting ? ' Its tickets were deleted.' : ($target ? " Its tickets moved to {$target->name}." : '');
+
+        return redirect()->route('settings.topics.index')->with('success', "{$topic->name} was removed.{$note}");
+    }
+
+    // Deletes a ticket with its messages, values and history (database rows go with it) and its stored files.
+    private function purgeTicket(Ticket $ticket): void
+    {
+        foreach ($ticket->attachments as $file) {
+            Storage::disk('local')->delete($file->path);
+        }
+        $ticket->mergedTickets()->update(['merged_into_id' => null]);
+        $ticket->delete();
+    }
+
+    // A ticket keeps its agent only if that agent works in the new department (admins can always see it).
+    private function keepAssigneeIfEligible(Ticket $ticket, Department $department): void
+    {
+        if (! $ticket->assignee_id) {
+            return;
+        }
+        $allowed = array_merge(
+            $department->users()->pluck('users.id')->all(),
+            User::where('role', 'admin')->pluck('id')->all()
+        );
+        if (! in_array($ticket->assignee_id, $allowed, true)) {
+            $ticket->assignee_id = null;
+            $ticket->logEvent('assigned', "Unassigned: the agent does not work in {$department->name}", null);
+        }
     }
 }

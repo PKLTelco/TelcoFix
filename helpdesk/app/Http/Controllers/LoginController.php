@@ -10,7 +10,9 @@ class LoginController extends Controller
 {
     public function show()
     {
-        return view('login');
+        return view('login', [
+            'articles' => \App\Models\KbArticle::published()->orderBy('title')->limit(5)->get(),
+        ]);
     }
 
     public function login(Request $request)

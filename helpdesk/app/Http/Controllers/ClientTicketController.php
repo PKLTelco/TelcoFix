@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FormField;
+use App\Models\SlaPlan;
 use App\Models\Ticket;
 use App\Models\Topic;
 use App\Services\NotificationService;
@@ -28,8 +29,19 @@ class ClientTicketController extends Controller
 
     public function create()
     {
+        // "We aim to reply by ...": the due time a new ticket would get for each help topic (the SLA plan, in business hours if set).
+        $topics = Topic::with(['department.slaPlan', 'slaPlan'])->orderBy('name')->get();
+        $default = SlaPlan::where('is_default', true)->first();
+        $dueByTopic = $topics->mapWithKeys(function (Topic $topic) use ($default) {
+            $plan = $topic->slaPlan ?? $topic->department->slaPlan ?? $default;
+            $due = $plan ? $plan->dueFrom(now()) : now()->addHours(config('helpdesk.sla_hours'));
+
+            return [$topic->id => $due->format('D, M j, H:i')];
+        });
+
         return view('client.create', [
-            'topics' => Topic::orderBy('name')->get(),
+            'dueByTopic' => $dueByTopic,
+            'topics' => $topics,
             'fields' => FormField::orderBy('sort_order')->orderBy('id')->get(),
         ]);
     }
@@ -43,10 +55,13 @@ class ClientTicketController extends Controller
 
         // The form is built from the admin's custom fields for this help topic.
         $fields = FormField::forTopic($topic)->get();
-        $rules = [
-            'subject' => ['required', 'string', 'max:200'],
-            'message' => ['required', 'string', 'max:10000'],
-        ];
+        $rules = [];
+        if ($topic->show_subject) {
+            $rules['subject'] = ['required', 'string', 'max:200'];
+        }
+        if ($topic->show_message) {
+            $rules['message'] = ['required', 'string', 'max:10000'];
+        }
         $names = [];
         foreach ($fields as $field) {
             $key = ($field->type === 'file' ? 'files.' : 'fields.').$field->id;
@@ -55,9 +70,14 @@ class ClientTicketController extends Controller
         }
         $request->validate($rules, [], $names);
 
+        // Hidden questions: the subject is the topic name, and the message is built from the answers.
+        $answers = $request->input('fields', []);
+        $subject = $topic->show_subject ? trim((string) $request->input('subject')) : $topic->name;
+        $message = $topic->show_message ? trim((string) $request->input('message')) : $this->summary($fields, $answers);
+
         $ticket = $this->service->create(
             $request->user(), $topic,
-            $request->input('subject'), $request->input('message'),
+            $subject, $message,
             $fields, $request->input('fields', []), $request->file('files', [])
         );
 
@@ -70,17 +90,46 @@ class ClientTicketController extends Controller
 
         // Clients never see internal notes.
         $ticket->load([
-            'department', 'topic', 'assignee', 'values', 'attachments',
+            'department', 'topic', 'assignee', 'values', 'attachments', 'mergedInto',
             'entries' => fn ($q) => $q->where('type', '!=', 'note'),
             'entries.attachments',
         ]);
 
-        return view('client.show', ['ticket' => $ticket]);
+        $visible = $ticket->entries()->where('type', '!=', 'note');
+        $index = (clone $visible)->get(['id', 'type', 'author', 'body'])->values()->map(fn ($e, $i) => [
+            'id' => $e->id,
+            'author' => $e->author,
+            'preview' => \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', $e->body)), 70),
+            'page' => intdiv($i, 10) + 1,
+        ]);
+        $entries = (clone $visible)->with('attachments')->paginate(10)->withQueryString();
+
+        return view('client.show', ['ticket' => $ticket, 'entries' => $entries, 'index' => $index]);
+    }
+
+    // The client rates how the ticket was handled (1 to 5) once it is closed.
+    public function rate(Request $request, Ticket $ticket)
+    {
+        abort_unless($ticket->client_id == $request->user()->id, 404);
+        abort_unless($ticket->status === 'closed', 422, 'Only closed tickets can be rated.');
+
+        $data = $request->validate([
+            'rating' => ['required', 'integer', 'between:1,5'],
+            'rating_comment' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $ticket->forceFill(['rating' => $data['rating'], 'rating_comment' => $data['rating_comment'] ?? null, 'rated_at' => now()])->save();
+        $ticket->logEvent('rated', "Client rated this ticket {$data['rating']} out of 5", $request->user());
+
+        return redirect()->route('my.tickets.show', $ticket)->with('success', 'Thank you for your feedback.');
     }
 
     public function reply(Request $request, Ticket $ticket)
     {
         abort_unless($ticket->client_id == $request->user()->id, 404);
+        if ($ticket->merged_into_id) {
+            return back()->withErrors(['body' => "This ticket was merged into #{$ticket->merged_into_id}. Please reply there."]);
+        }
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:10000'],
@@ -94,13 +143,31 @@ class ClientTicketController extends Controller
 
         // A client reply puts the ticket back in the staff queue and restarts the SLA clock.
         if ($ticket->status !== 'open') {
-            $ticket->status = 'open';
+            $wasClosed = $ticket->status === 'closed';
+            $ticket->applyStatus('open');
             $ticket->resetDue();
             $ticket->save();
+            $ticket->logEvent('status', $wasClosed ? 'Ticket reopened by the client' : 'Client replied, back in the queue', $request->user());
         }
 
         $this->notifications->clientReplied($ticket, $entry); // email the agent
 
         return redirect()->route('my.tickets.show', $ticket)->with('success', 'Reply sent.');
+    }
+
+    private function summary($fields, array $answers): string
+    {
+        $lines = [];
+        foreach ($fields as $field) {
+            if ($field->type === 'file') {
+                continue;
+            }
+            $value = trim((string) ($answers[$field->id] ?? ''));
+            if ($value !== '') {
+                $lines[] = $field->label.': '.$value;
+            }
+        }
+
+        return $lines ? implode("\n", $lines) : 'No details were given.';
     }
 }

@@ -7,8 +7,8 @@
         ['Business hours', 'settings.hours.index', ['settings.hours.*', 'settings.holidays.*']],
     ];
 @endphp
-<div class="tabs" role="navigation" aria-label="Settings sections">
+<ul class="nav nav-tabs mb-1" aria-label="Settings sections">
     @foreach ($tabs as [$label, $route, $active])
-        <a href="{{ route($route) }}" @class(['on' => request()->routeIs(...$active)])>{{ $label }}</a>
+        <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs(...$active)]) href="{{ route($route) }}">{{ $label }}</a></li>
     @endforeach
-</div>
+</ul>

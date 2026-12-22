@@ -10,54 +10,40 @@ use Illuminate\Http\Request;
 // Admin: the custom fields clients fill in when they open a ticket.
 class FormFieldController extends Controller
 {
-    // Step 1: choose which form to edit.
-    public function index()
+    // The forms page: a dropdown picks the form and its fields are listed below it.
+    public function index(Request $request)
     {
-        $fields = FormField::all();
-
-        return view('forms.index', [
-            'allCount' => $fields->whereNull('topic_id')->whereNull('department_id')->count(),
-            'departments' => Department::with(['topics' => fn ($q) => $q->orderBy('name')])->orderBy('name')->get(),
-            'deptCounts' => $fields->whereNotNull('department_id')->countBy('department_id'),
-            'topicCounts' => $fields->whereNotNull('topic_id')->countBy('topic_id'),
-        ]);
+        return $this->render((string) $request->query('form', ''));
     }
 
-    // Step 2: edit one form. $scope is "all", "dept-ID" (a whole department) or "topic-ID" (one help topic).
     public function show(string $scope)
     {
-        $topic = $department = null;
-        if ($scope !== 'all') {
-            [$kind, $id] = explode('-', $scope, 2);
-            if ($kind === 'topic') {
-                $topic = Topic::with('department')->findOrFail((int) $id);
-                $department = $topic->department;
-            } else {
-                $department = Department::findOrFail((int) $id);
+        return $this->render($scope);
+    }
+
+    // Every form belongs to one help topic. The dropdown lists them as "IT - Bug".
+    private function render(string $scope)
+    {
+        $topic = preg_match('/^topic-\d+$/', $scope) ? Topic::with('department')->find((int) substr($scope, 6)) : null;
+        if (! $topic) {
+            $topic = Topic::with('department')->orderBy('name')->first();
+            $scope = $topic ? 'topic-'.$topic->id : '';
+        }
+
+        $fields = $topic ? FormField::where('topic_id', $topic->id)->orderBy('sort_order')->orderBy('id')->get() : collect();
+        $topicCounts = FormField::whereNotNull('topic_id')->get()->countBy('topic_id');
+        $departments = Department::with(['topics' => fn ($q) => $q->orderBy('name')])->orderBy('name')->get();
+
+        $options = [];
+        foreach ($departments as $d) {
+            foreach ($d->topics as $t) {
+                $options[] = ['value' => 'topic-'.$t->id, 'label' => $d->name.' - '.$t->name, 'count' => $topicCounts[$t->id] ?? 0];
             }
         }
 
-        $ordered = fn () => FormField::orderBy('sort_order')->orderBy('id');
-        $everywhere = fn ($q) => $q->whereNull('topic_id')->whereNull('department_id');
-
-        if ($topic) {
-            $own = $ordered()->where('topic_id', $topic->id)->get();
-            // Fields this topic also gets from its department and from "all help topics".
-            $shared = $ordered()->where(fn ($w) => $w->where($everywhere)->orWhere('department_id', $department->id))->get();
-        } elseif ($department) {
-            $own = $ordered()->where('department_id', $department->id)->get();
-            $shared = $ordered()->where($everywhere)->get();
-        } else {
-            $own = $ordered()->where($everywhere)->get();
-            $shared = collect();
-        }
-
         return view('forms.show', [
-            'topic' => $topic,
-            'department' => $department,
-            'fields' => $own,
-            'shared' => $shared,
-            'departments' => Department::with(['topics' => fn ($q) => $q->orderBy('name')])->orderBy('name')->get(),
+            'topic' => $topic, 'department' => $topic?->department, 'fields' => $fields,
+            'departments' => $departments, 'options' => $options, 'current' => $scope, 'total' => $fields->count(),
         ]);
     }
 
@@ -83,6 +69,9 @@ class FormFieldController extends Controller
         ]);
         if ($data['type'] === 'list' && ! $field->optionList()) {
             return back()->withInput()->withErrors(['options' => 'A list field needs at least one choice (one per line).']);
+        }
+        if (! $field->topic_id) {
+            return back()->withInput()->withErrors(['label' => 'Open a help topic form first.']);
         }
         $field->save();
 

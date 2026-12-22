@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Department;
 use App\Models\FormField;
+use App\Models\Organization;
 use App\Models\SlaPlan;
 use App\Models\Ticket;
 use App\Models\Topic;
@@ -42,19 +43,29 @@ class DatabaseSeeder extends Seeder
         $sale = Topic::create(['name' => 'Sales inquiry', 'department_id' => $sales->id]);
 
         // Example custom form fields.
-        FormField::create(['topic_id' => null, 'label' => 'Phone number', 'type' => 'text', 'required' => false, 'sort_order' => 0]);
+        foreach (Topic::all() as $t) {
+            FormField::create(['topic_id' => $t->id, 'label' => 'Phone number', 'type' => 'text', 'required' => false, 'sort_order' => 0]);
+        }
         FormField::create(['topic_id' => $bug->id, 'label' => 'Operating system', 'type' => 'list', 'options' => "Windows\nmacOS\nLinux\nAndroid\niOS", 'required' => true, 'sort_order' => 1]);
         FormField::create(['topic_id' => $bug->id, 'label' => 'Screenshot', 'type' => 'file', 'required' => false, 'sort_order' => 2]);
         FormField::create(['topic_id' => $bill->id, 'label' => 'Invoice number', 'type' => 'text', 'required' => false, 'sort_order' => 1]);
+
+        $this->call(ExtrasSeeder::class); // knowledgebase starter articles and canned replies
 
         if (! config('helpdesk.demo_data')) {
             return;
         }
 
+        // Two offices, with an agent in each. Clients belong to one of them.
+        $head = Organization::create(['name' => 'Head Office', 'description' => 'Main office']);
+        $bandung = Organization::create(['name' => 'Bandung Office', 'description' => 'Regional office']);
+        $dewi->update(['organization_id' => $head->id]);
+        $agus->update(['organization_id' => $bandung->id]);
+
         // Demo clients (password: client123).
-        $budi = User::create(['name' => 'Budi Santoso', 'email' => 'budi@example.com', 'password' => 'client123', 'role' => 'client']);
-        $sari = User::create(['name' => 'Sari Wijaya', 'email' => 'sari@example.com', 'password' => 'client123', 'role' => 'client']);
-        $rizky = User::create(['name' => 'Rizky Pratama', 'email' => 'rizky@example.com', 'password' => 'client123', 'role' => 'client']);
+        $budi = User::create(['name' => 'Budi Santoso', 'email' => 'budi@example.com', 'password' => 'client123', 'role' => 'client', 'organization_id' => $head->id]);
+        $sari = User::create(['name' => 'Sari Wijaya', 'email' => 'sari@example.com', 'password' => 'client123', 'role' => 'client', 'organization_id' => $head->id]);
+        $rizky = User::create(['name' => 'Rizky Pratama', 'email' => 'rizky@example.com', 'password' => 'client123', 'role' => 'client', 'organization_id' => $bandung->id]);
 
         $this->ticket(830199, 'Cannot reset my password', $budi, $support, $access, $priority, 'open', $dewi, 30, [
             ['message', 'Budi Santoso', 'The reset link says it has expired, even when I click it right away.', 30],
@@ -82,7 +93,20 @@ class DatabaseSeeder extends Seeder
         $ticket->created_at = now()->subHours($hoursAgo);
         $ticket->updated_at = now()->subHours(min(array_column($entries, 3)));
         $ticket->due_at = $plan->dueFrom($ticket->created_at);
+        // The first staff reply counts as the "first response" (it is the oldest reply).
+        $firstReply = collect($entries)->filter(fn ($e) => $e[0] === 'reply')->max(fn ($e) => $e[3]);
+        if ($firstReply !== null) {
+            $ticket->first_response_at = now()->subHours($firstReply);
+        }
         $ticket->save();
+
+        // Activity history for the demo tickets.
+        foreach ([['created', 'Ticket created', $client->id, $hoursAgo], ['assigned', "Assigned automatically to {$assignee->name}", null, $hoursAgo]] as [$type, $detail, $by, $ago]) {
+            $event = $ticket->events()->make(['type' => $type, 'detail' => $detail, 'user_id' => $by]);
+            $event->created_at = now()->subHours($ago);
+            $event->updated_at = $event->created_at;
+            $event->save();
+        }
 
         foreach ($entries as [$type, $author, $body, $ago]) {
             $entry = $ticket->entries()->make(['type' => $type, 'author' => $author, 'body' => $body]);
