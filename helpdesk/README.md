@@ -325,3 +325,20 @@ Your existing clients and staff start with **no organization**. Create your offi
 ## If the page looks small in a browser
 
 If one browser looks smaller than another, its zoom is probably below 100%: press `Ctrl+0` to reset it.
+
+## Use the helpdesk from a phone (same Wi-Fi)
+
+The site runs on your PC, so a phone can reach it only while both are on the same Wi-Fi network.
+
+1. **Find the PC's address.** Open Command Prompt and run `ipconfig`. Note the **IPv4 Address** of your Wi-Fi adapter, for example `192.168.1.23`.
+2. **Let phones in through the firewall.** The first time Apache starts, Windows asks about access: tick **Private networks** and allow it. If it was blocked, add an inbound rule for TCP port 80 in Windows Defender Firewall.
+3. **Set the address in `.env`.** This is required. Styles and scripts are loaded from `APP_URL`, so without this the phone would look for them on its own localhost and show an unstyled page.
+   ```
+   APP_URL=http://192.168.1.23/test/helpdesk/public
+   ```
+   Use your own PC address and project folder. Then run `php artisan config:clear`.
+4. **Open it on the phone** (connected to the same Wi-Fi): `http://192.168.1.23/test/helpdesk/public/login`
+
+If the PC's address changes (common with home Wi-Fi), update `APP_URL` again. To reserve the address, set a fixed IP for the PC in your router settings.
+
+This is for use inside your network only. Do not expose it to the internet without HTTPS and a proper server.

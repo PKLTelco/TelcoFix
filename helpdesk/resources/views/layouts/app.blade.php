@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@hasSection('title')@yield('title') | @endif{{ config('app.name') }}</title>
 <link rel="icon" href="{{ asset(config('helpdesk.brand.favicon')) }}">
-<link rel="stylesheet" href="{{ asset('vendor/bootstrap/bootstrap.min.css') }}">
-<link rel="stylesheet" href="{{ asset('css/helpdesk.css') }}">
+<link rel="stylesheet" href="{{ asset('vendor/bootstrap/bootstrap.min.css') }}?v={{ @filemtime(public_path('vendor/bootstrap/bootstrap.min.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/helpdesk.css') }}?v={{ @filemtime(public_path('css/helpdesk.css')) }}">
 <style>{!! \App\Support\Theme::css() !!}</style>
 </head>
 <body>
@@ -22,29 +22,35 @@
             @if (config('helpdesk.brand.logo'))<img src="{{ asset(config('helpdesk.brand.logo')) }}" alt="" height="30" class="me-2">@endif
             {{ config('app.name') }}
         </a>
-        @auth
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Show or hide the menu">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="mainNav">
-                <ul class="navbar-nav me-auto gap-lg-1">
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Show or hide the menu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav me-auto gap-lg-2">
+                @auth
                     @foreach (config('helpdesk.modules') as $m)
                         @if ($can($m['access']))
-                            <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs(...(array) $m['active'])]) href="{{ route($m['route']) }}">{{ $m['label'] }}</a></li>
+                            <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs(...(array) $m['active'])]) href="{{ route($m['route']) }}" @if (request()->routeIs(...(array) $m['active'])) aria-current="page" @endif>{{ $m['label'] }}</a></li>
                         @endif
                     @endforeach
-                </ul>
-                <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2 mt-2 mt-lg-0">
-                    <a class="btn btn-sm btn-link text-white text-decoration-none" href="{{ route('account.edit') }}">{{ $u->name }} ({{ $u->isClient() ? $u->client_number : $u->role }})</a>
-                    <form method="POST" action="{{ route('logout') }}" class="m-0">@csrf<button class="btn btn-sm btn-outline-light" type="submit">Sign out</button></form>
-                </div>
+                @endauth
+            </ul>
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2 mt-2 mt-lg-0">
+                @auth
+                    <a @class(['hd-navlink', 'active' => request()->routeIs('account.*')]) href="{{ route('account.edit') }}" @if (request()->routeIs('account.*')) aria-current="page" @endif>
+                        {{ $u->name }} ({{ $u->isClient() ? $u->client_number : $u->role }})
+                    </a>
+                    <form method="POST" action="{{ route('logout') }}" class="m-0"
+                          onsubmit="return confirm('Sign out now?\n\nAny reply you have typed but not posted will be lost.')">
+                        @csrf
+                        <button class="hd-navlink hd-signout" type="submit">Sign out</button>
+                    </form>
+                @else
+                    <a @class(['hd-navlink', 'active' => request()->routeIs('kb.*')]) href="{{ route('kb.index') }}" @if (request()->routeIs('kb.*')) aria-current="page" @endif>Knowledgebase</a>
+                    <a @class(['hd-navlink', 'active' => request()->routeIs('login')]) href="{{ route('login') }}" @if (request()->routeIs('login')) aria-current="page" @endif>Sign in</a>
+                @endauth
             </div>
-        @else
-            <div class="d-flex gap-2 align-items-center">
-                <a class="nav-link text-white px-2" href="{{ route('kb.index') }}">Knowledgebase</a>
-                <a class="btn btn-sm btn-outline-light" href="{{ route('login') }}">Sign in</a>
-            </div>
-        @endauth
+        </div>
     </div>
 </nav>
 
@@ -54,7 +60,7 @@
     @endif
     @yield('content')
 </main>
-<script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}?v={{ @filemtime(public_path('vendor/bootstrap/bootstrap.bundle.min.js')) }}"></script>
 @stack('scripts')
 </body>
 </html>

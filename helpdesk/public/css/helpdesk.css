@@ -110,3 +110,67 @@ pre, code { white-space: pre-wrap; word-break: break-word; }
   .modal-footer .btn { flex: 1 1 auto; }
   .table-responsive { -webkit-overflow-scrolling: touch; }
 }
+
+/* ================= Top bar: bordered buttons, clear "you are here" colour ================= */
+.hd-navbar .nav-link,
+.hd-navlink {
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: .5rem;
+  padding: .4rem .85rem;
+  color: #e9ecef !important;
+  background: transparent;
+  text-decoration: none;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-size: .95rem;
+}
+.hd-navbar .nav-link:hover,
+.hd-navlink:hover {
+  border-color: #fff;
+  color: #fff !important;
+  background: rgba(255, 255, 255, .10);
+}
+/* The page you are on: filled with the theme colour, so it stands out from the other buttons. */
+.hd-navbar .nav-link.active,
+.hd-navlink.active {
+  background: var(--hd-primary) !important;
+  border-color: var(--hd-primary) !important;
+  color: #fff !important;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .35);
+}
+.hd-signout { cursor: pointer; font: inherit; }
+.hd-signout:hover { border-color: #ffc107; color: #ffc107 !important; }
+
+/* ================= Top bar: plain links, filled colour for the current page ================= */
+.hd-navbar .nav-link,
+.hd-navlink {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #e9ecef !important;
+  padding: .45rem .8rem;
+  border-radius: .4rem;
+}
+.hd-navbar .nav-link:hover,
+.hd-navlink:hover {
+  border: 0;
+  background: rgba(255, 255, 255, .10);
+  color: #fff !important;
+}
+.hd-navbar .nav-link.active,
+.hd-navlink.active {
+  border: 0;
+  box-shadow: none;
+  background: var(--hd-primary) !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+
+/* ================= Phones: wide tables scroll sideways instead of squashing ================= */
+@media (max-width: 767.98px) {
+  .table-responsive > table { min-width: 680px; }
+  .table td, .table th { white-space: nowrap; }
+  .btn-sm { white-space: nowrap; }
+  .table .form-control, .table .form-select { min-width: 160px; }
+}
