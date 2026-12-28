@@ -1,0 +1,195 @@
+/*
+ * HelpDesk theme on top of Bootstrap 5.3.
+ * Colours come from config/helpdesk.php (theme) through the --hd-* variables that the layout writes into the page.
+ * To change the colours, edit the theme in config/helpdesk.php or .env. You normally do not need to edit this file.
+ */
+:root {
+  --bs-primary: var(--hd-primary);
+  --bs-primary-rgb: var(--hd-primary-rgb);
+  --bs-link-color: var(--hd-primary);
+  --bs-link-color-rgb: var(--hd-primary-rgb);
+  --bs-link-hover-color: color-mix(in srgb, var(--hd-primary) 78%, #000);
+  --bs-primary-bg-subtle: color-mix(in srgb, var(--hd-primary) 14%, #fff);
+  --bs-primary-border-subtle: color-mix(in srgb, var(--hd-primary) 35%, #fff);
+  --bs-primary-text-emphasis: color-mix(in srgb, var(--hd-primary) 65%, #000);
+}
+
+body { background-color: var(--hd-bg); }
+
+/* Top bar */
+.hd-navbar { background: var(--hd-navbar); }
+.hd-navbar .nav-link { border-radius: .5rem; }
+.hd-navbar .nav-link.active { background: rgba(255, 255, 255, .16); color: #fff; }
+
+/* Buttons */
+.btn-primary {
+  --bs-btn-bg: var(--hd-primary);
+  --bs-btn-border-color: var(--hd-primary);
+  --bs-btn-hover-bg: color-mix(in srgb, var(--hd-primary) 85%, #000);
+  --bs-btn-hover-border-color: color-mix(in srgb, var(--hd-primary) 80%, #000);
+  --bs-btn-active-bg: color-mix(in srgb, var(--hd-primary) 78%, #000);
+  --bs-btn-active-border-color: color-mix(in srgb, var(--hd-primary) 72%, #000);
+  --bs-btn-disabled-bg: var(--hd-primary);
+  --bs-btn-disabled-border-color: var(--hd-primary);
+  --bs-btn-focus-shadow-rgb: var(--hd-primary-rgb);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--hd-primary);
+  --bs-btn-border-color: var(--hd-primary);
+  --bs-btn-hover-bg: var(--hd-primary);
+  --bs-btn-hover-border-color: var(--hd-primary);
+  --bs-btn-active-bg: var(--hd-primary);
+  --bs-btn-active-border-color: var(--hd-primary);
+  --bs-btn-disabled-color: var(--hd-primary);
+  --bs-btn-disabled-border-color: var(--hd-primary);
+  --bs-btn-focus-shadow-rgb: var(--hd-primary-rgb);
+}
+
+/* Navigation pieces */
+.nav { --bs-nav-link-color: var(--hd-primary); --bs-nav-link-hover-color: color-mix(in srgb, var(--hd-primary) 78%, #000); }
+.nav-pills { --bs-nav-pills-link-active-bg: var(--hd-primary); }
+.list-group { --bs-list-group-active-bg: var(--hd-primary); --bs-list-group-active-border-color: var(--hd-primary); }
+
+/* Form controls */
+.form-control:focus, .form-select:focus {
+  border-color: color-mix(in srgb, var(--hd-primary) 55%, #fff);
+  box-shadow: 0 0 0 .25rem rgba(var(--hd-primary-rgb), .25);
+}
+.form-check-input:checked { background-color: var(--hd-primary); border-color: var(--hd-primary); }
+.form-check-input:focus { border-color: color-mix(in srgb, var(--hd-primary) 55%, #fff); box-shadow: 0 0 0 .25rem rgba(var(--hd-primary-rgb), .25); }
+
+/* Small helpers */
+.card { border-color: #DDE3EA; }
+.pre-wrap { white-space: pre-wrap; }
+.picker { max-height: 520px; overflow-y: auto; }
+.table > :not(caption) > * > * { padding-top: .8rem; padding-bottom: .8rem; }
+.table thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); white-space: nowrap; }
+
+/* Knowledgebase article text (rendered Markdown) */
+.kb-body { line-height: 1.7; }
+.kb-body h2, .kb-body h3 { margin-top: 1.6rem; font-size: 1.25rem; }
+.kb-body img { max-width: 100%; height: auto; }
+.kb-body pre { background: var(--bs-tertiary-bg); padding: .8rem 1rem; border-radius: .5rem; overflow-x: auto; }
+.kb-body blockquote { border-left: 4px solid var(--bs-primary-border-subtle); padding-left: 1rem; color: var(--bs-secondary-color); }
+
+
+/* ================= Mobile and small screens ================= */
+/* Long names, addresses and words wrap instead of pushing the page sideways. */
+body, .card, .list-group-item, .alert, td, th { overflow-wrap: anywhere; }
+img, video, iframe { max-width: 100%; height: auto; }
+pre, code { white-space: pre-wrap; word-break: break-word; }
+
+@media (max-width: 767.98px) {
+  /* Stops iPhone and Android browsers zooming in when a field is tapped. */
+  input, select, textarea, .form-control, .form-select { font-size: 16px; }
+
+  /* Tabs and pills scroll sideways instead of wrapping into a tall block. */
+  .nav-tabs, .nav-pills {
+    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+  }
+  .nav-tabs .nav-link, .nav-pills .nav-link { white-space: nowrap; }
+
+  /* Fixed-width helpers from the desktop layout become full width. */
+  [style*="min-width"] { min-width: 0 !important; width: 100% !important; }
+  select[style], input[style], textarea[style] { width: 100% !important; }
+
+  /* Search bars: the box and its buttons stack, each full width. */
+  .hd-wrap { flex-wrap: wrap; }
+  .hd-wrap > * { flex: 1 1 100% !important; width: 100% !important; margin-left: 0 !important; border-radius: .375rem !important; }
+  .hd-wrap > * + * { margin-top: .5rem; }
+
+  .btn { white-space: normal; }
+  .btn-sm { min-height: 38px; }
+  .card-body { padding: 1rem; }
+  .card-header { padding: .75rem 1rem; }
+  .container-xxl, .container-fluid { padding-left: .75rem; padding-right: .75rem; }
+  h1.h3 { font-size: 1.35rem; }
+  h1.h4 { font-size: 1.2rem; }
+  .modal-dialog { margin: .5rem; }
+  .modal-footer .btn { flex: 1 1 auto; }
+  .table-responsive { -webkit-overflow-scrolling: touch; }
+}
+
+/* ================= Top bar: bordered buttons, clear "you are here" colour ================= */
+.hd-navbar .nav-link,
+.hd-navlink {
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: .5rem;
+  padding: .4rem .85rem;
+  color: #e9ecef !important;
+  background: transparent;
+  text-decoration: none;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-size: .95rem;
+}
+.hd-navbar .nav-link:hover,
+.hd-navlink:hover {
+  border-color: #fff;
+  color: #fff !important;
+  background: rgba(255, 255, 255, .10);
+}
+/* The page you are on: filled with the theme colour, so it stands out from the other buttons. */
+.hd-navbar .nav-link.active,
+.hd-navlink.active {
+  background: var(--hd-primary) !important;
+  border-color: var(--hd-primary) !important;
+  color: #fff !important;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .35);
+}
+.hd-signout { cursor: pointer; font: inherit; }
+.hd-signout:hover { border-color: #ffc107; color: #ffc107 !important; }
+
+/* ================= Top bar: plain links, filled colour for the current page ================= */
+.hd-navbar .nav-link,
+.hd-navlink {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #e9ecef !important;
+  padding: .45rem .8rem;
+  border-radius: .4rem;
+}
+.hd-navbar .nav-link:hover,
+.hd-navlink:hover {
+  border: 0;
+  background: rgba(255, 255, 255, .10);
+  color: #fff !important;
+}
+.hd-navbar .nav-link.active,
+.hd-navlink.active {
+  border: 0;
+  box-shadow: none;
+  background: var(--hd-primary) !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+
+/* ================= Phones: wide tables scroll sideways instead of squashing ================= */
+@media (max-width: 767.98px) {
+  .table-responsive > table { min-width: 680px; }
+  .table td, .table th { white-space: nowrap; }
+  .btn-sm { white-space: nowrap; }
+  .table .form-control, .table .form-select { min-width: 160px; }
+}
+
+/* ================= Phones: dropdown and Save button stay on one line inside tables ================= */
+@media (max-width: 767.98px) {
+  .table .input-group.input-group-sm {
+    flex-wrap: nowrap !important;
+    width: 210px !important;
+    min-width: 210px !important;
+  }
+  .table .input-group.input-group-sm > .form-select,
+  .table .input-group.input-group-sm > .form-control {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  .table .input-group.input-group-sm > .btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+  }
+}
