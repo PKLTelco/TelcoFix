@@ -355,3 +355,21 @@ When a client picks a choice, the ticket uses that plan, and the Activity list s
 
 Run `php artisan migrate` after updating to create the table for this.
 
+## Declining a request
+
+A staff member can decline a ticket with **Decline request** on the ticket page. A reason is required.
+
+- The reason is posted in the ticket thread and emailed to the client.
+- The ticket gets the **Declined** status. It appears in the Declined queue, on the dashboard, and in the status filter.
+- The client cannot reply to or reopen a declined ticket. Only staff can reopen it with **Reopen**, which moves it back to Open.
+
+## Language (English / Bahasa Indonesia)
+
+Use the **EN | ID** buttons in the top bar. The choice is kept for the browser session, and works on the sign-in page too.
+
+Translated so far: the top bar, the sign-in page, the client's "My tickets" page, the staff ticket list and ticket page, and the status and priority labels. The other pages are still in English.
+
+Translations live in `lang/en/` and `lang/id/` (`app.php` for shared text, `staff.php` for the staff ticket pages). To add a page, move its text into those files and call `__('app.section.key')` in the Blade view.
+
+Ticket-level messages from validation (for example "The email field is required.") still use Laravel's English messages.
+

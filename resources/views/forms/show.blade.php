@@ -47,30 +47,26 @@
                         <button class="btn btn-sm btn-outline-primary mt-3" type="submit">Save field</button>
                     </form>
                     @if ($f->type === 'list' && $f->optionList())
-                    <div class="mt-3">
-                        <div class="form-label mb-1">SLA plan for each choice <span class="text-secondary fw-normal">(blank = the help topic's plan)</span></div>
-                        <form method="POST" action="{{ route('settings.forms.choices', $f) }}">
+                    <details class="mt-3 border rounded p-2">
+                        <summary class="fw-semibold small">SLA plan per choice <span class="text-secondary fw-normal">({{ count($f->optionList()) }} choices, {{ $f->optionPlans->count() }} set)</span></summary>
+                        <form method="POST" action="{{ route('settings.forms.choices', $f) }}" class="mt-2">
                             @csrf @method('PUT')
-                            <table class="table table-sm align-middle">
-                                <tbody>
+                            <div class="row g-2">
                                 @foreach ($f->optionList() as $option)
-                                    <tr>
-                                        <td class="text-break">{{ $option }}</td>
-                                        <td style="min-width:220px">
-                                            <select class="form-select form-select-sm" name="plans[{{ md5($option) }}]" aria-label="SLA plan for {{ $option }}">
-                                                <option value="">{{ $topicPlan ? "Topic's plan: {$topicPlan->name} ({$topicPlan->grace_hours}h" . ($topicPlan->use_business_hours ? ', business hours' : '') . ')' : "Topic's plan (none set)" }}</option>
-                                                @foreach ($plans as $p)
-                                                    <option value="{{ $p->id }}" @selected(optional($f->optionPlans->firstWhere('option', $option))->sla_plan_id == $p->id)>{{ $p->name }} ({{ $p->grace_hours }}h)</option>
-                                                @endforeach
-                                            </select>
-                                        </td>
-                                    </tr>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label small mb-1 text-break" for="cp{{ $f->id }}{{ md5($option) }}">{{ $option }}</label>
+                                        <select id="cp{{ $f->id }}{{ md5($option) }}" class="form-select form-select-sm" name="plans[{{ md5($option) }}]">
+                                            <option value="">{{ $topicPlan ? "Topic's plan: {$topicPlan->name} ({$topicPlan->grace_hours}h" . ($topicPlan->use_business_hours ? ', business hours' : '') . ')' : "Topic's plan (none set)" }}</option>
+                                            @foreach ($plans as $p)
+                                                <option value="{{ $p->id }}" @selected(optional($f->optionPlans->firstWhere('option', $option))->sla_plan_id == $p->id)>{{ $p->name }} ({{ $p->grace_hours }}h)</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
                                 @endforeach
-                                </tbody>
-                            </table>
-                            <button class="btn btn-sm btn-outline-primary" type="submit">Save choice plans</button>
+                            </div>
+                            <button class="btn btn-sm btn-outline-primary mt-2" type="submit">Save choice plans</button>
                         </form>
-                    </div>
+                    </details>
                 @endif
                 <form method="POST" action="{{ route('settings.forms.destroy', $f) }}" class="mt-2">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-secondary" type="submit">Remove field</button></form>
                 </div>

@@ -11,6 +11,10 @@
             </div>
         </div></div>
 
+        @if ($ticket->status === 'declined')
+            <div class="alert alert-secondary">This request was declined. Only our staff can reopen it.</div>
+        @endif
+
         @if ($ticket->mergedInto)
             <div class="alert alert-info">This ticket was combined with <a href="{{ route('my.tickets.show', $ticket->mergedInto) }}">ticket #{{ $ticket->mergedInto->id }}</a>. Please continue there.</div>
         @endif
@@ -50,7 +54,7 @@
 @endforeach
 @if ($entries->hasPages())<div class="d-flex justify-content-center mb-3">{{ $entries->links() }}</div>@endif
 
-        @unless ($ticket->mergedInto)
+        @unless ($ticket->mergedInto || $ticket->status === 'declined')
         <form class="card" method="POST" action="{{ route('my.tickets.reply', $ticket) }}" enctype="multipart/form-data">
             @csrf
             <div class="card-body">

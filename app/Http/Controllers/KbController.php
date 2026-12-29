@@ -37,7 +37,19 @@ class KbController extends Controller
     public function show(Request $request, KbArticle $article)
     {
         abort_unless($article->is_published || $request->user()?->isStaff(), 404);
-        KbArticle::whereKey($article->id)->toBase()->increment('views'); // without changing "updated"
+        // The view count is the number of different readers, not the number of page loads.
+        // A signed-in person counts once. A guest counts once per browser session.
+        if ($request->user()) {
+            $added = DB::table('kb_article_viewers')->insertOrIgnore([
+                'kb_article_id' => $article->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            if ($added) {
+                KbArticle::whereKey($article->id)->toBase()->increment('views');
+            }
+        } elseif (! $request->session()->has('kb_viewed.'.$article->id)) {
+            $request->session()->put('kb_viewed.'.$article->id, true);
+            KbArticle::whereKey($article->id)->toBase()->increment('views');
+        }
         $article->load(['category', 'author', 'attachments']);
 
         $related = KbArticle::published()->where('id', '!=', $article->id)

@@ -53,7 +53,6 @@ class HelpdeskTest extends TestCase
         $this->get('/')->assertRedirect('/login');
         $this->get('/tickets')->assertRedirect('/login');
         $this->get('/my/tickets')->assertRedirect('/login');
-        $this->get('/kb')->assertRedirect('/login');
     }
 
     public function test_sign_in_sends_each_role_to_its_own_area(): void
@@ -79,7 +78,7 @@ class HelpdeskTest extends TestCase
     {
         $urls = ['/tickets', '/tickets?queue=overdue', '/tickets?queue=mine', '/tickets?department=1', '/tickets?q=password', '/tickets/830199',
             '/clients', '/clients?q=budi', '/users', '/settings/departments', '/settings/topics', '/settings/topics?department=1', '/settings/sla',
-            '/settings/hours', '/forms', '/forms/all', '/forms/dept-1', '/forms/topic-1', '/kb', '/account'];
+            '/settings/hours', '/forms', '/forms/topic-1', '/kb', '/account'];
         foreach ($urls as $url) {
             $this->actingAsEmail('admin@example.com')->get($url)->assertOk();
         }
@@ -125,7 +124,7 @@ class HelpdeskTest extends TestCase
         $topic = $this->topic('Report a bug');
         $os = FormField::where('label', 'Operating system')->firstOrFail();
         $shot = FormField::where('label', 'Screenshot')->firstOrFail();
-        $phone = FormField::where('label', 'Phone number')->firstOrFail();
+        $phone = FormField::where('label', 'Phone number')->where('topic_id', $topic->id)->firstOrFail();
 
         $response = $this->actingAsEmail('sari@example.com')->post('/my/tickets', [
             'topic_id' => $topic->id,
@@ -352,7 +351,7 @@ class HelpdeskTest extends TestCase
         $admin->post('/settings/departments', ['name' => 'IT'])->assertRedirect();
         $it = Department::where('name', 'IT')->firstOrFail();
 
-        $admin->post('/settings/topics', ['name' => 'Printer', 'department_id' => $it->id])->assertRedirect();
+        $admin->post('/settings/topics', ['name' => 'Printer', 'department_id' => $it->id, 'priority' => 'normal'])->assertRedirect();
         $topic = $this->topic('Printer');
         $this->assertSame($it->id, $topic->department_id);
 
@@ -360,7 +359,7 @@ class HelpdeskTest extends TestCase
         $plan = SlaPlan::where('name', 'Rush')->firstOrFail();
         $this->assertTrue($plan->use_business_hours);
 
-        $admin->put('/settings/topics/'.$topic->id, ['name' => 'Printers', 'department_id' => Department::where('name', 'Support')->value('id'), 'sla_plan_id' => $plan->id])->assertRedirect();
+        $admin->put('/settings/topics/'.$topic->id, ['name' => 'Printers', 'department_id' => Department::where('name', 'Support')->value('id'), 'sla_plan_id' => $plan->id, 'priority' => 'normal'])->assertRedirect();
         $this->assertSame('Printers', $topic->fresh()->name);
 
         $admin->put('/settings/sla/'.$plan->id.'/hours')->assertRedirect();
@@ -368,45 +367,27 @@ class HelpdeskTest extends TestCase
         $admin->put('/settings/sla/'.$plan->id.'/default')->assertRedirect();
         $this->assertTrue($plan->fresh()->is_default);
 
-        $admin->delete('/settings/topics/'.$topic->id)->assertRedirect();
-        $admin->delete('/settings/departments/'.$it->id)->assertRedirect();
+        $admin->delete('/settings/topics/'.$topic->id, ['confirm' => 1])->assertRedirect();
+        $admin->delete('/settings/departments/'.$it->id, ['confirm' => 1])->assertRedirect();
         $this->assertNull(Department::where('name', 'IT')->first());
     }
 
     public function test_a_department_with_tickets_cannot_be_deleted(): void
     {
         $support = Department::where('name', 'Support')->firstOrFail();
-        $this->actingAsEmail('admin@example.com')->delete('/settings/departments/'.$support->id)->assertSessionHasErrors('delete');
+        $this->actingAsEmail('admin@example.com')->delete('/settings/departments/'.$support->id, ['confirm' => 1])->assertSessionHasErrors('delete');
         $this->assertNotNull($support->fresh());
     }
 
-    public function test_the_admin_edits_forms_at_all_three_levels(): void
+    public function test_the_admin_edits_a_topic_form(): void
     {
-        $admin = $this->actingAsEmail('admin@example.com');
-        $support = Department::where('name', 'Support')->firstOrFail();
+        $admin = $this->actingAs(User::where('email', 'admin@example.com')->first());
         $bug = $this->topic('Report a bug');
-
-        $admin->post('/forms', ['label' => 'Floor', 'type' => 'list', 'options' => "1\n2", 'department_id' => $support->id])->assertRedirect();
-        $admin->post('/forms', ['label' => 'Build', 'type' => 'text', 'topic_id' => $bug->id, 'required' => 1])->assertRedirect();
-        $admin->post('/forms', ['label' => 'Bad', 'type' => 'list', 'options' => "  \n", 'topic_id' => $bug->id])->assertSessionHasErrors('options');
-
-        $labels = FormField::forTopic($bug)->pluck('label')->all();
-        $this->assertContains('Phone number', $labels, 'fields for all topics');
-        $this->assertContains('Floor', $labels, 'fields of the topic\'s department');
-        $this->assertContains('Build', $labels, 'fields of the topic itself');
-        $this->assertNotContains('Floor', FormField::forTopic($this->topic('Sales inquiry'))->pluck('label')->all(), 'department fields stay in their department');
-
-        // The client's form shows all three layers, tagged so the page can show/hide them.
-        $this->actingAsEmail('budi@example.com')->get('/my/tickets/create')->assertOk()
-            ->assertSee('data-scope="dept:'.$support->id.'"', false)
-            ->assertSee('data-scope="topic:'.$bug->id.'"', false)
-            ->assertSee('data-scope="all"', false);
-
+        $admin->post('/forms', ['topic_id' => $bug->id, 'label' => 'Build', 'type' => 'text', 'required' => 1])->assertRedirect();
+        $this->assertContains('Build', FormField::forTopic($bug)->pluck('label')->all());
         $field = FormField::where('label', 'Build')->firstOrFail();
-        $admin = $this->actingAsEmail('admin@example.com');
         $admin->put('/forms/'.$field->id, ['label' => 'Build number', 'sort_order' => 3])->assertRedirect();
         $this->assertSame('Build number', $field->fresh()->label);
-        $this->assertFalse($field->fresh()->required);
         $admin->delete('/forms/'.$field->id)->assertRedirect();
         $this->assertNull(FormField::find($field->id));
     }

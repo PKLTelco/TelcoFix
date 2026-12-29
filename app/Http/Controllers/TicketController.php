@@ -129,6 +129,22 @@ class TicketController extends Controller
             ->with('success', $data['type'] === 'note' ? 'Note posted.' : 'Reply sent to the client.');
     }
 
+    // Decline a request. The reason goes to the client (in the thread and by email). Only staff can reopen it.
+    public function decline(Request $request, Ticket $ticket)
+    {
+        $this->authorizeTicket($request, $ticket);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:2000']]);
+
+        $ticket->entries()->create(['type' => 'reply', 'author' => $request->user()->name, 'body' => "This request was declined.\n\nReason: {$data['reason']}"]);
+        $ticket->first_response_at ??= now();
+        $ticket->applyStatus('declined');
+        $ticket->save();
+        $ticket->logEvent('status', 'Declined: '.$data['reason'], $request->user());
+        $this->notifications->declined($ticket, $data['reason']);
+
+        return redirect()->route('tickets.show', $ticket)->with('success', 'Request declined. The client has been told the reason.');
+    }
+
     // Merge this ticket into another one of the same client.
     public function merge(Request $request, Ticket $ticket)
     {
@@ -205,7 +221,7 @@ class TicketController extends Controller
             if ($data['status'] === 'open') {
                 $ticket->resetDue(); // reopened: restart the SLA clock
             }
-            $wasClosed = $ticket->status === 'closed';
+            $wasClosed = in_array($ticket->status, ['closed', 'declined'], true);
             $ticket->applyStatus($data['status']);
             $ticket->logEvent('status', match ($data['status']) {
                 'closed' => 'Ticket closed',

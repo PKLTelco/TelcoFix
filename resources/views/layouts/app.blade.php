@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,6 +15,7 @@
     $can = fn ($access) => $u && match ($access) {
         'auth' => true, 'client' => $u->isClient(), 'staff' => $u->isStaff(), 'admin' => $u->isAdmin(), default => false,
     };
+    $locale = app()->getLocale();
 @endphp
 <nav class="navbar navbar-expand-lg hd-navbar" data-bs-theme="dark" aria-label="Main">
     <div class="container-xxl">
@@ -30,24 +31,28 @@
                 @auth
                     @foreach (config('helpdesk.modules') as $m)
                         @if ($can($m['access']))
-                            <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs(...(array) $m['active'])]) href="{{ route($m['route']) }}" @if (request()->routeIs(...(array) $m['active'])) aria-current="page" @endif>{{ $m['label'] }}</a></li>
+                            <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs(...(array) $m['active'])]) href="{{ route($m['route']) }}" @if (request()->routeIs(...(array) $m['active'])) aria-current="page" @endif>{{ __('app.nav.'.\Illuminate\Support\Str::snake($m['label'])) }}</a></li>
                         @endif
                     @endforeach
                 @endauth
             </ul>
             <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2 mt-2 mt-lg-0">
+                <div class="btn-group btn-group-sm" role="group" aria-label="{{ __('app.nav.language') }}">
+                    <a class="btn btn-outline-light {{ $locale === 'en' ? 'active' : '' }}" href="{{ route('language.switch', 'en') }}" hreflang="en">EN</a>
+                    <a class="btn btn-outline-light {{ $locale === 'id' ? 'active' : '' }}" href="{{ route('language.switch', 'id') }}" hreflang="id">ID</a>
+                </div>
                 @auth
                     <a @class(['hd-navlink', 'active' => request()->routeIs('account.*')]) href="{{ route('account.edit') }}" @if (request()->routeIs('account.*')) aria-current="page" @endif>
                         {{ $u->name }} ({{ $u->isClient() ? $u->client_number : $u->role }})
                     </a>
                     <form method="POST" action="{{ route('logout') }}" class="m-0"
-                          onsubmit="return confirm('Sign out now?\n\nAny reply you have typed but not posted will be lost.')">
+                          onsubmit="return confirm('{{ __('app.nav.sign_out_confirm') }}')">
                         @csrf
-                        <button class="hd-navlink hd-signout" type="submit">Sign out</button>
+                        <button class="hd-navlink hd-signout" type="submit">{{ __('app.nav.sign_out') }}</button>
                     </form>
                 @else
-                    <a @class(['hd-navlink', 'active' => request()->routeIs('kb.*')]) href="{{ route('kb.index') }}" @if (request()->routeIs('kb.*')) aria-current="page" @endif>Knowledgebase</a>
-                    <a @class(['hd-navlink', 'active' => request()->routeIs('login')]) href="{{ route('login') }}" @if (request()->routeIs('login')) aria-current="page" @endif>Sign in</a>
+                    <a @class(['hd-navlink', 'active' => request()->routeIs('kb.*')]) href="{{ route('kb.index') }}" @if (request()->routeIs('kb.*')) aria-current="page" @endif>{{ __('app.nav.knowledgebase') }}</a>
+                    <a @class(['hd-navlink', 'active' => request()->routeIs('login')]) href="{{ route('login') }}" @if (request()->routeIs('login')) aria-current="page" @endif>{{ __('app.nav.sign_in') }}</a>
                 @endauth
             </div>
         </div>

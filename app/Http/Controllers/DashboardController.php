@@ -35,7 +35,8 @@ class DashboardController extends Controller
             'open' => $visible()->where('status', 'open')->count(),
             'overdue' => $visible()->queue('overdue', $user)->count(),
             'answered' => $visible()->where('status', 'answered')->count(),
-            'unassigned' => $visible()->where('status', '!=', 'closed')->whereNull('assignee_id')->count(),
+            'declined' => $visible()->where('status', 'declined')->count(),
+            'unassigned' => $visible()->whereNotIn('status', ['closed', 'declined'])->whereNull('assignee_id')->count(),
             'created7' => $visible()->where('created_at', '>=', now()->subDays(7))->count(),
             'closed7' => $visible()->where('closed_at', '>=', now()->subDays(7))->count(),
             'avgFirstResponse' => $average($recent->whereNotNull('first_response_at')->map(fn ($t) => $minutes($t->created_at, $t->first_response_at))),
@@ -44,12 +45,12 @@ class DashboardController extends Controller
             'ratingCount' => $ratings->count(),
             'perDay' => $perDay,
             'maxPerDay' => max(1, $perDay->max('count')),
-            'byDepartment' => Department::withCount(['tickets as active_count' => fn ($q) => $q->visibleTo($user)->where('status', '!=', 'closed')])
+            'byDepartment' => Department::withCount(['tickets as active_count' => fn ($q) => $q->visibleTo($user)->whereNotIn('status', ['closed', 'declined'])])
                 ->when(! $user->isAdmin(), fn ($q) => $q->whereIn('id', $user->departments()->pluck('departments.id')->all()))
                 ->orderBy('name')->get(),
             'byPriority' => collect(Ticket::PRIORITIES)->map(fn ($label, $key) => [
                 'label' => $label,
-                'count' => $visible()->where('status', '!=', 'closed')->where('priority', $key)->count(),
+                'count' => $visible()->whereNotIn('status', ['closed', 'declined'])->where('priority', $key)->count(),
             ]),
             // Who is carrying how much (admins only).
             'agents' => $user->isAdmin()

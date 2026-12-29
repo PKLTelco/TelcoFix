@@ -252,7 +252,7 @@ class OrganizationsAndMoreTest extends TestCase
         $this->as('budi@example.com')->get('/kb/attachments/'.$file->id)->assertNotFound();
         $this->as('dewi@example.com')->get('/kb/attachments/'.$file->id)->assertOk();
         $this->post('/logout');
-        $this->get('/kb/attachments/'.$file->id)->assertRedirect('/login');
+        $this->get('/kb/attachments/'.$file->id)->assertNotFound();
     }
 
     public function test_clients_cannot_upload_to_the_knowledgebase_and_bad_files_are_refused(): void

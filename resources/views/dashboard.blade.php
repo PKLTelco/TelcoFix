@@ -11,7 +11,7 @@
 </div>
 
 <div class="row g-3 mb-4">
-    @foreach ([['Open', $open, null], ['Overdue', $overdue, $overdue > 0 ? 'text-danger' : null], ['Answered', $answered, null], ['Unassigned', $unassigned, $unassigned > 0 ? 'text-warning-emphasis' : null], ['Opened (7 days)', $created7, null], ['Closed (7 days)', $closed7, null]] as [$label, $value, $class])
+    @foreach ([['Open', $open, null], ['Overdue', $overdue, $overdue > 0 ? 'text-danger' : null], ['Answered', $answered, null], ['Unassigned', $unassigned, $unassigned > 0 ? 'text-warning-emphasis' : null], ['Declined', $declined, null], ['Opened (7 days)', $created7, null], ['Closed (7 days)', $closed7, null]] as [$label, $value, $class])
         <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-3">
             <div class="text-secondary small">{{ $label }}</div>
             <div class="fs-2 fw-semibold {{ $class }}">{{ $value }}</div>

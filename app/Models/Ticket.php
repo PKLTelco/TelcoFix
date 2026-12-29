@@ -31,6 +31,7 @@ class Ticket extends Model
         'overdue' => 'Overdue',
         'answered' => 'Answered',
         'closed' => 'Closed',
+        'declined' => 'Declined',
     ];
 
     public function client(): BelongsTo
@@ -105,7 +106,7 @@ class Ticket extends Model
     public function applyStatus(string $status): void
     {
         $this->status = $status;
-        $this->closed_at = $status === 'closed' ? ($this->closed_at ?? now()) : null;
+        $this->closed_at = in_array($status, ['closed', 'declined'], true) ? ($this->closed_at ?? now()) : null;
     }
 
     // Add a line to the ticket's activity history. $by = null means the system did it.
@@ -141,7 +142,8 @@ class Ticket extends Model
     public function scopeQueue(Builder $query, string $queue, User $user): Builder
     {
         return match ($queue) {
-            'mine' => $query->where('assignee_id', $user->id)->where('status', '!=', 'closed'),
+            'mine' => $query->where('assignee_id', $user->id)->whereNotIn('status', ['closed', 'declined']),
+            'declined' => $query->where('status', 'declined'),
             'overdue' => $query->where('status', 'open')->where('due_at', '<', now()),
             'answered' => $query->where('status', 'answered'),
             'closed' => $query->where('status', 'closed'),

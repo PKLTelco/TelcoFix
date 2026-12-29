@@ -22,6 +22,14 @@ use Illuminate\Support\Facades\Route;
 // ----- Entry point: sends each person to the right place (guests go to sign in) -----
 Route::get('/', [PortalController::class, 'index'])->name('portal');
 
+// ----- Language: English or Bahasa Indonesia, remembered for this browser session -----
+Route::get('/language/{locale}', function (\Illuminate\Http\Request $request, string $locale) {
+    abort_unless(in_array($locale, \App\Http\Middleware\SetLocale::LOCALES, true), 404);
+    $request->session()->put('locale', $locale);
+
+    return back();
+})->name('language.switch');
+
 // ----- Sign in. There is no self-registration: staff create client accounts. -----
 // ----- Knowledgebase: published articles are readable without signing in (drafts stay staff-only) -----
 Route::get('/kb', [KbController::class, 'index'])->name('kb.index');
@@ -73,6 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->name('tickets.show');
         Route::post('/tickets/{ticket}/entries', [TicketController::class, 'reply'])->whereNumber('ticket')->name('tickets.reply');
         Route::patch('/tickets/{ticket}', [TicketController::class, 'update'])->whereNumber('ticket')->name('tickets.update');
+        Route::post('/tickets/{ticket}/decline', [TicketController::class, 'decline'])->whereNumber('ticket')->name('tickets.decline');
         Route::post('/tickets/{ticket}/merge', [TicketController::class, 'merge'])->whereNumber('ticket')->name('tickets.merge');
 
         // Canned replies: a shared library of saved answers

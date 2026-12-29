@@ -127,6 +127,18 @@ class NotificationService
         }
     }
 
+    // The team declined the request. The reason is included, and the client cannot reopen the ticket.
+    public function declined(Ticket $ticket, string $reason): void
+    {
+        $ticket->loadMissing('client');
+
+        $this->send([$ticket->client],
+            "[#{$ticket->id}] Declined: {$ticket->subject}",
+            'Your request was declined',
+            ["Ticket #{$ticket->id} was declined by our team.", "Reason: {$reason}", 'Only our staff can reopen this ticket.'],
+            null, route('my.tickets.show', $ticket), 'View my ticket');
+    }
+
     // The ticket was closed automatically because the client did not reply.
     public function autoClosed(Ticket $ticket, int $days): void
     {

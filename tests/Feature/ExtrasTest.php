@@ -97,7 +97,8 @@ class ExtrasTest extends TestCase
 
     public function test_guests_cannot_read_the_knowledgebase(): void
     {
-        $this->get('/kb/'.KbArticle::firstOrFail()->id)->assertRedirect('/login');
+        $this->get('/kb/'.KbArticle::published()->firstOrFail()->id)->assertOk();
+        $this->get('/kb/'.KbArticle::where('is_published', false)->firstOrFail()->id)->assertNotFound();
     }
 
     public function test_article_text_is_markdown_and_is_made_safe(): void
@@ -127,7 +128,7 @@ class ExtrasTest extends TestCase
         $this->as('budi@example.com')->get('/kb/'.$article->id);
 
         $article->refresh();
-        $this->assertSame(2, $article->views);
+        $this->assertSame(1, $article->views, 'the same person is counted once');
         $this->assertSame('2026-01-01 10:00:00', $article->updated_at->format('Y-m-d H:i:s'));
     }
 

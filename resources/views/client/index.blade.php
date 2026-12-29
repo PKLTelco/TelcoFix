@@ -1,18 +1,18 @@
 @extends('layouts.app')
-@section('title', 'My tickets')
+@section('title', __('app.client.my_tickets'))
 @section('content')
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
-        <h1 class="h4 mb-1">My tickets</h1>
-        <span class="text-secondary">Client ID:</span> <span class="badge bg-primary-subtle text-primary-emphasis">{{ auth()->user()->client_number }}</span>
+        <h1 class="h4 mb-1">{{ __('app.client.my_tickets') }}</h1>
+        <span class="text-secondary">{{ __('app.client.client_id') }}:</span> <span class="badge bg-primary-subtle text-primary-emphasis">{{ auth()->user()->client_number }}</span>
     </div>
-    <a class="btn btn-primary" href="{{ route('my.tickets.create') }}">New ticket</a>
+    <a class="btn btn-primary" href="{{ route('my.tickets.create') }}">{{ __('app.client.new_ticket') }}</a>
 </div>
 
-<ul class="nav nav-pills mb-3 gap-1" aria-label="Filter tickets">
-    <li class="nav-item"><a @class(['nav-link', 'active' => ! $status]) href="{{ route('my.tickets.index') }}">All ({{ $all->count() }})</a></li>
-    @foreach (['open' => 'Open', 'answered' => 'Answered', 'closed' => 'Closed'] as $key => $label)
-        <li class="nav-item"><a @class(['nav-link', 'active' => $status === $key]) href="{{ route('my.tickets.index', ['status' => $key]) }}">{{ $label }} ({{ $all->where('status', $key)->count() }})</a></li>
+<ul class="nav nav-pills mb-3 gap-1" aria-label="{{ __('app.client.status') }}">
+    <li class="nav-item"><a @class(['nav-link', 'active' => ! $status]) href="{{ route('my.tickets.index') }}">{{ __('app.client.all') }} ({{ $all->count() }})</a></li>
+    @foreach (['open', 'answered', 'closed', 'declined'] as $key)
+        <li class="nav-item"><a @class(['nav-link', 'active' => $status === $key]) href="{{ route('my.tickets.index', ['status' => $key]) }}">{{ __('app.status.'.$key) }} ({{ $all->where('status', $key)->count() }})</a></li>
     @endforeach
 </ul>
 
@@ -21,7 +21,10 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
-            <thead><tr><th>Ticket</th><th>Subject</th><th>Help topic</th><th>Department</th><th>Status</th><th>Last updated</th><th>Created</th></tr></thead>
+            <thead><tr>
+                <th>{{ __('app.client.ticket') }}</th><th>{{ __('app.client.subject') }}</th><th>{{ __('app.client.help_topic') }}</th>
+                <th>{{ __('app.client.department') }}</th><th>{{ __('app.client.status') }}</th><th>{{ __('app.client.last_updated') }}</th><th>{{ __('app.client.created') }}</th>
+            </tr></thead>
             <tbody>
             @forelse ($tickets as $t)
                 <tr>
@@ -31,10 +34,10 @@
                     <td>{{ $t->department->name }}</td>
                     <td><x-status :value="$t->status" /></td>
                     <td class="text-secondary">{{ $t->updated_at->diffForHumans() }}</td>
-                    <td class="text-secondary">{{ $t->created_at->format('M j, Y') }}</td>
+                    <td class="text-secondary">{{ $t->created_at->format('d M Y') }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="text-secondary">You have no tickets here yet. <a href="{{ route('my.tickets.create') }}">Open your first ticket</a>.</td></tr>
+                <tr><td colspan="7" class="text-secondary">{{ __('app.client.no_tickets') }} <a href="{{ route('my.tickets.create') }}">{{ __('app.client.open_first') }}</a>.</td></tr>
             @endforelse
             </tbody>
         </table>

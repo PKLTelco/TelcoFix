@@ -29,6 +29,11 @@ class ExtrasSeeder extends Seeder
                 'body' => 'Draft article. Only staff can see this until it is published.']);
         }
 
+        // Decline reasons. Added by title, so an existing install gets them too.
+        CannedResponse::firstOrCreate(['title' => 'Declined - outside our support'], ['body' => 'This request is outside the services our {department} team provides, so we cannot take it further. Please contact the team that handles this.']);
+        CannedResponse::firstOrCreate(['title' => 'Declined - duplicate'], ['body' => 'This request duplicates an existing ticket, which our team is already working on. Please follow that ticket for updates.']);
+        CannedResponse::firstOrCreate(['title' => 'Declined - details missing'], ['body' => 'We cannot process this request without the details we asked for. Please open a new ticket with the full information if you still need help.']);
+
         if (! CannedResponse::exists()) {
             CannedResponse::create(['title' => 'Greeting and thanks', 'body' => "Hello {client_name},\n\nThank you for contacting us about \"{subject}\" (ticket #{ticket_id}). We are looking into it.\n\nKind regards,\n{agent_name}"]);
             CannedResponse::create(['title' => 'Need more information', 'body' => "Hello {client_name},\n\nTo help with ticket #{ticket_id} we need a little more information. Could you please send us:\n\n- what you were doing when the problem happened\n- any error message you saw\n\nKind regards,\n{agent_name}\n{department} team"]);

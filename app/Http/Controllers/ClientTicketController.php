@@ -22,7 +22,7 @@ class ClientTicketController extends Controller
     {
         $all = $request->user()->tickets()->with(['department', 'topic'])->latest('updated_at')->get();
         $status = $request->query('status');
-        $tickets = in_array($status, ['open', 'answered', 'closed'], true) ? $all->where('status', $status) : $all;
+        $tickets = in_array($status, ['open', 'answered', 'closed', 'declined'], true) ? $all->where('status', $status) : $all;
 
         return view('client.index', ['tickets' => $tickets, 'all' => $all, 'status' => $status]);
     }
@@ -129,6 +129,9 @@ class ClientTicketController extends Controller
         abort_unless($ticket->client_id == $request->user()->id, 404);
         if ($ticket->merged_into_id) {
             return back()->withErrors(['body' => "This ticket was merged into #{$ticket->merged_into_id}. Please reply there."]);
+        }
+        if ($ticket->status === 'declined') {
+            return back()->withErrors(['body' => 'This request was declined. Only our staff can reopen it.']);
         }
 
         $data = $request->validate([
