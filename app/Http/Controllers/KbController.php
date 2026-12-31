@@ -20,16 +20,20 @@ class KbController extends Controller
     {
         $staff = $request->user()?->isStaff() ?? false;
         $term = trim((string) $request->query('q', ''));
+        // 0 = all categories, -1 = articles without a category, otherwise a category id.
+        $categoryId = (int) $request->query('category', 0);
 
         $articles = KbArticle::with('category')
             ->when(! $staff, fn ($q) => $q->published())
             ->when($term !== '', fn ($q) => $q->search($term))
+            ->when($categoryId > 0, fn ($q) => $q->where('kb_category_id', $categoryId))
+            ->when($categoryId === -1, fn ($q) => $q->whereNull('kb_category_id'))
             ->orderBy('title')->get();
 
         return view('kb.index', [
             'term' => $term,
+            'categoryId' => $categoryId,
             'articles' => $articles,
-            // Without a search, the articles are shown grouped by category.
             'categories' => KbCategory::orderBy('sort_order')->orderBy('name')->get(),
         ]);
     }

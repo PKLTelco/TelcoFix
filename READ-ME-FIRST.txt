@@ -1,8 +1,3 @@
-Knowledgebase: count each reader once
-Copy these 3 files over your project (same paths). Do not copy .env or vendor.
-
-Then run:
-    php artisan migrate
-    php artisan optimize:clear
-
-Tested: full suite, 95 tests passing.
+Replace these 2 files in your project, then run: php artisan optimize:clear
+- app/Http/Controllers/KbController.php
+- resources/views/kb/index.blade.php
